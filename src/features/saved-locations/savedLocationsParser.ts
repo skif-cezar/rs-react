@@ -1,7 +1,13 @@
-import type { ParseResult, SavedLocation, Status, Units, WeatherSummary } from '../types/weather';
+import type {
+  SavedLocation,
+  Units,
+  Status,
+  WeatherSummary,
+  ParseResult,
+} from '../../types/weather';
 
 export type SavedLocationsParser = (
-  raw: unknown,
+  raw: string,
   fallback: readonly SavedLocation[],
 ) => ParseResult<SavedLocation[]>;
 
@@ -61,8 +67,8 @@ const cloneSavedLocation = (location: SavedLocation): SavedLocation => {
   return copy;
 };
 
-const cloneSavedLocations = (locations: readonly SavedLocation[]): SavedLocation[] => {
-  return locations.map(cloneSavedLocation);
+export const cloneSavedLocations = (items: readonly SavedLocation[]): SavedLocation[] => {
+  return items.map((item) => cloneSavedLocation(item));
 };
 
 export const normalizeWeather = (raw: unknown): WeatherSummary | null => {
@@ -87,6 +93,33 @@ export const normalizeWeather = (raw: unknown): WeatherSummary | null => {
   return { tempC, code, fetchedAt };
 };
 
+const normalizeLocationExtras = (
+  weather: unknown,
+  error: unknown,
+  status: Status,
+): { weather?: WeatherSummary; error?: string } | null => {
+  let normalizedWeather: WeatherSummary | undefined;
+  if (weather !== undefined) {
+    const parsedWeather = normalizeWeather(weather);
+    if (!parsedWeather) {
+      return null;
+    }
+    normalizedWeather = parsedWeather;
+  }
+
+  let normalizedError: string | undefined;
+  if (error !== undefined) {
+    if (typeof error !== 'string') {
+      return null;
+    }
+    if (status === 'error') {
+      normalizedError = error;
+    }
+  }
+
+  return { weather: normalizedWeather, error: normalizedError };
+};
+
 export const normalizeSavedLocation = (raw: unknown): SavedLocation | null => {
   if (!isRecord(raw)) {
     return null;
@@ -105,24 +138,10 @@ export const normalizeSavedLocation = (raw: unknown): SavedLocation | null => {
     return null;
   }
 
-  let normalizedWeather: WeatherSummary | undefined;
-  if (weather !== undefined) {
-    const parsedWeather = normalizeWeather(weather);
-    if (!parsedWeather) {
-      return null;
-    }
-    normalizedWeather = parsedWeather;
+  const extras = normalizeLocationExtras(weather, error, status);
+  if (!extras) {
+    return null;
   }
-
-  let normalizedError: string | undefined;
-  if (error !== undefined) {
-    if (typeof error !== 'string') {
-      return null;
-    }
-    normalizedError = error;
-  }
-
-  const normalizedStatus: Status = status === 'loading' ? 'idle' : status;
 
   const location: SavedLocation = {
     id,
@@ -130,15 +149,14 @@ export const normalizeSavedLocation = (raw: unknown): SavedLocation | null => {
     latitude,
     longitude,
     units,
-    status: normalizedStatus,
+    status: status === 'loading' ? 'idle' : status,
   };
 
-  if (normalizedWeather !== undefined) {
-    location.weather = normalizedWeather;
+  if (extras.weather !== undefined) {
+    location.weather = extras.weather;
   }
-
-  if (normalizedStatus === 'error' && normalizedError !== undefined) {
-    location.error = normalizedError;
+  if (extras.error !== undefined) {
+    location.error = extras.error;
   }
 
   return location;
@@ -147,18 +165,14 @@ export const normalizeSavedLocation = (raw: unknown): SavedLocation | null => {
 export const parseSavedLocations: SavedLocationsParser = (raw, fallback) => {
   let parsedRoot: unknown;
 
-  if (typeof raw === 'string') {
-    try {
-      parsedRoot = JSON.parse(raw);
-    } catch {
-      return {
-        value: cloneSavedLocations(fallback),
-        skippedCount: 0,
-        corruptedRoot: true,
-      };
-    }
-  } else {
-    parsedRoot = raw;
+  try {
+    parsedRoot = JSON.parse(raw);
+  } catch {
+    return {
+      value: cloneSavedLocations(fallback),
+      skippedCount: 0,
+      corruptedRoot: true,
+    };
   }
 
   if (!Array.isArray(parsedRoot)) {
@@ -181,9 +195,5 @@ export const parseSavedLocations: SavedLocationsParser = (raw, fallback) => {
     }
   }
 
-  return {
-    value,
-    skippedCount,
-    corruptedRoot: false,
-  };
+  return { value, skippedCount, corruptedRoot: false };
 };
