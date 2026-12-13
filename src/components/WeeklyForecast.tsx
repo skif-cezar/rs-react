@@ -10,7 +10,6 @@ export interface WeeklyForecastProps {
 }
 
 type DailyForecastEntry = FetchWeatherResult['daily'][number];
-type CurrentWeatherEntry = NonNullable<FetchWeatherResult['current']>;
 
 interface WeatherConditionMeta {
   icon: string;
@@ -34,10 +33,22 @@ function formatNullableMetric(value: number | null | undefined, suffix = ''): st
   return typeof value === 'number' && !Number.isNaN(value) ? `${value}${suffix}` : '—';
 }
 
+function parseCalendarDate(dateStr: string): Date | null {
+  const isoDateOnly = /^(\d{4})-(\d{2})-(\d{2})$/u.exec(dateStr.trim());
+  if (isoDateOnly) {
+    const year = Number(isoDateOnly[1]);
+    const month = Number(isoDateOnly[2]) - 1;
+    const day = Number(isoDateOnly[3]);
+    return new Date(year, month, day);
+  }
+  const parsed = new Date(dateStr);
+  return Number.isNaN(parsed.getTime()) ? null : parsed;
+}
+
 function formatDayLabel(day: DailyForecastEntry, index: number): string {
   if (typeof day.date === 'string' && day.date.trim().length > 0) {
-    const parsed = new Date(day.date);
-    if (!Number.isNaN(parsed.getTime())) {
+    const parsed = parseCalendarDate(day.date);
+    if (parsed) {
       return parsed.toLocaleDateString('ru-RU', {
         weekday: 'short',
         day: 'numeric',
@@ -49,16 +60,6 @@ function formatDayLabel(day: DailyForecastEntry, index: number): string {
   return `День ${index + 1}`;
 }
 
-const WeatherConditionBadge = ({ weatherCode }: { weatherCode: number }) => {
-  const { icon, label } = getWeatherConditionMeta(weatherCode);
-
-  return (
-    <span>
-      <span aria-hidden="true">{icon}</span> {label}
-    </span>
-  );
-};
-
 const DailyForecastItem = ({
   day,
   index,
@@ -67,16 +68,25 @@ const DailyForecastItem = ({
   day: DailyForecastEntry;
   index: number;
   temperatureUnit: string;
-}) => (
-  <li>
-    <span>{formatDayLabel(day, index)}</span>
-    {typeof day.weatherCode === 'number' && <WeatherConditionBadge weatherCode={day.weatherCode} />}
-    <span>
-      {formatNullableMetric(day.tempMin, temperatureUnit)} /{' '}
-      {formatNullableMetric(day.tempMax, temperatureUnit)}
-    </span>
-  </li>
-);
+}) => {
+  const condition =
+    typeof day.weatherCode === 'number' ? getWeatherConditionMeta(day.weatherCode) : null;
+
+  return (
+    <li>
+      <span>{formatDayLabel(day, index)}</span>
+      {condition && (
+        <span>
+          <span aria-hidden="true">{condition.icon}</span> {condition.label}
+        </span>
+      )}
+      <span>
+        {formatNullableMetric(day.tempMin, temperatureUnit)} /{' '}
+        {formatNullableMetric(day.tempMax, temperatureUnit)}
+      </span>
+    </li>
+  );
+};
 
 const ForecastHeader = ({
   cityName,
@@ -88,7 +98,7 @@ const ForecastHeader = ({
   onRefresh?: () => void | Promise<void>;
 }) => (
   <header>
-    <h2>{cityName ?? 'Прогноз погоды'}</h2>
+    <h2>{cityName ?? 'Прогноз на неделю'}</h2>
     <span>Ветер: {windSpeedUnit}</span>
     {onRefresh && (
       <button type="button" onClick={() => void onRefresh()}>
@@ -96,27 +106,6 @@ const ForecastHeader = ({
       </button>
     )}
   </header>
-);
-
-const CurrentWeatherSummary = ({
-  current,
-  temperatureUnit,
-  windSpeedUnit,
-}: {
-  current: CurrentWeatherEntry;
-  temperatureUnit: string;
-  windSpeedUnit: string;
-}) => (
-  <div>
-    <span>Сейчас: {formatNullableMetric(current.temperature, temperatureUnit)}</span>
-    {typeof current.weatherCode === 'number' && (
-      <WeatherConditionBadge weatherCode={current.weatherCode} />
-    )}
-    <span>Ветер: {formatNullableMetric(current.windSpeed, ` ${windSpeedUnit}`)}</span>
-    <span>Влажность: {formatNullableMetric(current.humidityPercent, '%')}</span>
-    <span>Осадки: {formatNullableMetric(current.precipitationProbabilityPercent, '%')}</span>
-    <span>УФ-индекс: {formatNullableMetric(current.uvIndex)}</span>
-  </div>
 );
 
 const DailyForecastList = ({
@@ -172,22 +161,17 @@ export const WeeklyForecast = ({
   }
   if (!forecast) return null;
 
-  const { temperatureUnit, windSpeedUnit } = forecast.units;
-
   return (
     <section aria-label="Недельный прогноз">
-      <ForecastHeader cityName={cityName} windSpeedUnit={windSpeedUnit} onRefresh={onRefresh} />
-      {forecast.current && (
-        <CurrentWeatherSummary
-          current={forecast.current}
-          temperatureUnit={temperatureUnit}
-          windSpeedUnit={windSpeedUnit}
-        />
-      )}
+      <ForecastHeader
+        cityName={cityName}
+        windSpeedUnit={forecast.units.windSpeedUnit}
+        onRefresh={onRefresh}
+      />
       <DailyForecastList
         days={forecast.daily}
         cityName={cityName}
-        temperatureUnit={temperatureUnit}
+        temperatureUnit={forecast.units.temperatureUnit}
       />
     </section>
   );
