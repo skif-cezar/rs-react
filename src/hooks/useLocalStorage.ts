@@ -151,6 +151,28 @@ const applyWriteOutcome = <T>(
   return { ...prev, key, value: nextValue, meta: nextMeta, notice: nextNotice };
 };
 
+const resolveActiveSnapshot = <T>(
+  state: StorageSnapshot<T>,
+  key: string,
+  fallback: readonly T[],
+  cloneFallback: (items: readonly T[]) => T[],
+): { value: T[]; meta: StorageMeta; notice: StorageNotice | null } => {
+  if (state.key === key) {
+    return { value: state.value, meta: state.meta, notice: state.notice };
+  }
+  return { value: cloneFallback(fallback), meta: createEmptyMeta(), notice: null };
+};
+
+const commitSnapshotUpdate = <T>(
+  prev: StorageSnapshot<T>,
+  key: string,
+  nextValue: T[],
+  wroteOk: boolean,
+): StorageSnapshot<T> => {
+  const base = prev.key === key ? prev : makeSnapshot(key, nextValue, createEmptyMeta(), null);
+  return applyWriteOutcome(base, key, nextValue, wroteOk);
+};
+
 export const useLocalStorage = <T>(
   key: string,
   fallback: readonly T[],
@@ -160,17 +182,11 @@ export const useLocalStorage = <T>(
   const fallbackRef = useRef<readonly T[]>(fallback);
   const parseRef = useRef<ValueParser<T>>(parse);
   const cloneFallbackRef = useRef<(items: readonly T[]) => T[]>(cloneFallback);
-
   const [state, setState] = useState<StorageSnapshot<T>>(() =>
     makeSnapshot(key, cloneFallback(fallback), createEmptyMeta(), null),
   );
-
-  const isKeySynced = state.key === key;
-  const currentValue = isKeySynced ? state.value : cloneFallback(fallback);
-  const currentMeta = isKeySynced ? state.meta : createEmptyMeta();
-  const currentNotice = isKeySynced ? state.notice : null;
-
-  const latestValueRef = useRef<T[]>(currentValue);
+  const active = resolveActiveSnapshot(state, key, fallback, cloneFallback);
+  const latestValueRef = useRef<T[]>(active.value);
 
   useEffect(() => {
     fallbackRef.current = fallback;
@@ -179,8 +195,8 @@ export const useLocalStorage = <T>(
   }, [fallback, parse, cloneFallback]);
 
   useEffect(() => {
-    latestValueRef.current = currentValue;
-  }, [currentValue]);
+    latestValueRef.current = active.value;
+  }, [active.value]);
 
   useEffect(() => {
     setState(readFromStorage(key, fallbackRef.current, parseRef.current, cloneFallbackRef.current));
@@ -191,12 +207,7 @@ export const useLocalStorage = <T>(
       const nextValue = typeof action === 'function' ? action(latestValueRef.current) : action;
       latestValueRef.current = nextValue;
       const wroteOk = writeToStorage(key, nextValue);
-
-      setState((prev) => {
-        const base =
-          prev.key === key ? prev : makeSnapshot(key, nextValue, createEmptyMeta(), null);
-        return applyWriteOutcome(base, key, nextValue, wroteOk);
-      });
+      setState((prev) => commitSnapshotUpdate(prev, key, nextValue, wroteOk));
     },
     [key],
   );
@@ -205,11 +216,5 @@ export const useLocalStorage = <T>(
     setState((prev) => ({ ...prev, notice: null }));
   }, []);
 
-  return {
-    value: currentValue,
-    setValue,
-    meta: currentMeta,
-    notice: currentNotice,
-    clearNotice,
-  };
+  return { value: active.value, setValue, meta: active.meta, notice: active.notice, clearNotice };
 };

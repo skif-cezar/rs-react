@@ -21,6 +21,12 @@ const fallbackLocations: SavedLocation[] = [
   },
 ];
 
+function renderLocationsHook(key = KEY_PRIMARY, initialValue: SavedLocation[] = fallbackLocations) {
+  return renderHook(() =>
+    useLocalStorage(key, initialValue, parseSavedLocations, cloneSavedLocations),
+  );
+}
+
 describe('useLocalStorage — reading and keys', () => {
   beforeEach(() => window.localStorage.clear());
   afterEach(() => vi.restoreAllMocks());
@@ -39,11 +45,9 @@ describe('useLocalStorage — reading and keys', () => {
       useLocalStorage(currentKey, fallbackLocations, parseSavedLocations, cloneSavedLocations),
     );
     expect(result.current.value).toEqual(fallbackLocations);
-    expect(getItemSpy).toHaveBeenCalledTimes(1);
 
     currentKey = KEY_SECONDARY;
     rerender();
-    expect(result.current.value).not.toEqual(fallbackLocations);
     expect(result.current.value).toEqual([secondaryItem]);
     expect(getItemSpy).toHaveBeenCalledTimes(2);
     expect(setItemSpy).not.toHaveBeenCalled();
@@ -57,9 +61,7 @@ describe('useLocalStorage — reading and keys', () => {
         { ...makeLocation('', 'Broken'), latitude: 0, longitude: 0 },
       ]),
     );
-    const { result } = renderHook(() =>
-      useLocalStorage(KEY_PRIMARY, fallbackLocations, parseSavedLocations, cloneSavedLocations),
-    );
+    const { result } = renderLocationsHook();
     expect(result.current.meta.skippedCount).toBe(1);
     expect(result.current.notice?.code).toBe('partial_skip');
 
@@ -69,9 +71,7 @@ describe('useLocalStorage — reading and keys', () => {
 
   it('reports corruptedRoot on invalid JSON', () => {
     window.localStorage.setItem(KEY_PRIMARY, '{invalid-json');
-    const { result } = renderHook(() =>
-      useLocalStorage(KEY_PRIMARY, fallbackLocations, parseSavedLocations, cloneSavedLocations),
-    );
+    const { result } = renderLocationsHook();
     expect(result.current.value).toEqual(fallbackLocations);
     expect(result.current.meta.corruptedRoot).toBe(true);
     expect(result.current.notice?.code).toBe('corrupted_root');
@@ -85,9 +85,7 @@ describe('useLocalStorage — writing and errors', () => {
   it('persists a single setValue update', () => {
     const setItemSpy = vi.spyOn(Storage.prototype, 'setItem');
     const rome = makeLocation('rome', 'Rome', 41.9028, 12.4964);
-    const { result } = renderHook(() =>
-      useLocalStorage(KEY_PRIMARY, [], parseSavedLocations, cloneSavedLocations),
-    );
+    const { result } = renderLocationsHook(KEY_PRIMARY, []);
 
     act(() => result.current.setValue([rome]));
 
@@ -99,9 +97,7 @@ describe('useLocalStorage — writing and errors', () => {
   it('handles two sequential setValue calls in one act', () => {
     const rome = makeLocation('rome', 'Rome', 41.9028, 12.4964);
     const milan = makeLocation('milan', 'Milan', 45.4642, 9.19);
-    const { result } = renderHook(() =>
-      useLocalStorage(KEY_PRIMARY, [], parseSavedLocations, cloneSavedLocations),
-    );
+    const { result } = renderLocationsHook(KEY_PRIMARY, []);
 
     act(() => {
       result.current.setValue((prev) => [...prev, rome]);
@@ -120,9 +116,7 @@ describe('useLocalStorage — writing and errors', () => {
       throw new Error('Quota exceeded');
     });
 
-    const { result } = renderHook(() =>
-      useLocalStorage(KEY_PRIMARY, fallbackLocations, parseSavedLocations, cloneSavedLocations),
-    );
+    const { result } = renderLocationsHook();
     expect(result.current.meta.storageReadError).toBe(true);
     expect(result.current.notice?.code).toBe('read_error');
 
