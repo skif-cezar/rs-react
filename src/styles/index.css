@@ -1,0 +1,15 @@
+@import './tokens.css';
+@import './reset.css';
+@import './global.css';
+@import './responsive.css';
+
+/* AETHER — Balanced premium dark weather interface */
+:focus-visible {
+  outline: 2px solid var(--border-focus);
+  outline-offset: 3px;
+}
+
+::selection {
+  color: #071321;
+  background: var(--color-primary);
+}

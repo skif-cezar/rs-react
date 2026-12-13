@@ -1,0 +1,106 @@
+@media (max-width: 1023px) {
+  main {
+    width: min(calc(100% - 48px), var(--content-width));
+  }
+  section[aria-labelledby='saved-locations-heading'] > ul {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  section[aria-label='Текущая погода'] > div:nth-of-type(2) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 767px) {
+  main {
+    width: min(calc(100% - 32px), var(--content-width));
+    padding-block: 2rem 3rem;
+  }
+  main > h1 {
+    margin-bottom: var(--space-5);
+  }
+  main > search form {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: var(--space-2);
+  }
+  main > search input {
+    grid-column: 1 / -1;
+  }
+  main > search fieldset {
+    grid-column: 1;
+    grid-row: 3;
+  }
+  main > search form > button[type='submit'] {
+    grid-column: 2;
+    grid-row: 3;
+  }
+  section[aria-label],
+  section[aria-labelledby] {
+    padding: 1.25rem;
+    border-radius: var(--radius-xl);
+  }
+  section[aria-label='Текущая погода'] > div:nth-of-type(1) {
+    align-items: flex-start;
+    flex-direction: column;
+    padding-block: var(--space-5);
+  }
+  section[aria-label='Недельный прогноз'] li {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: var(--space-2) var(--space-3);
+  }
+  section[aria-label='Недельный прогноз'] li > span:nth-child(2) {
+    grid-column: 1;
+    grid-row: 2;
+    font-size: var(--text-small);
+  }
+  section[aria-label='Недельный прогноз'] li > span:last-child {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+  }
+  section[aria-labelledby='saved-locations-heading'] > ul {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 420px) {
+  main {
+    width: calc(100% - 24px);
+  }
+  main > search form {
+    padding: 12px;
+  }
+  main > search fieldset button {
+    padding-inline: 8px;
+  }
+  section[aria-label='Текущая погода'] > div:nth-of-type(2) {
+    gap: 8px;
+  }
+  section[aria-label='Текущая погода'] > div:nth-of-type(2) > span {
+    padding: 12px 10px;
+    font-size: 0.78rem;
+  }
+  section[aria-label='Недельный прогноз'] > header {
+    align-items: flex-start;
+  }
+  section[aria-label='Недельный прогноз'] > header > span {
+    margin-left: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  section[aria-label='Текущая погода'],
+  section[aria-label],
+  section[aria-labelledby] {
+    backdrop-filter: none !important;
+  }
+}

@@ -6,6 +6,7 @@ export interface AddLocationPayload {
   latitude: number;
   longitude: number;
   units: Units;
+  weather?: WeatherSummary;
 }
 
 export interface RefreshLocationSuccessPayload {
@@ -30,7 +31,7 @@ function cloneWeatherSummary(weather: WeatherSummary): WeatherSummary {
 }
 
 function createInitialLocation(payload: AddLocationPayload): SavedLocation {
-  return {
+  const location: SavedLocation = {
     id: payload.id,
     name: payload.name,
     latitude: payload.latitude,
@@ -38,6 +39,12 @@ function createInitialLocation(payload: AddLocationPayload): SavedLocation {
     units: payload.units,
     status: 'idle',
   };
+
+  if (payload.weather) {
+    location.weather = cloneWeatherSummary(payload.weather);
+  }
+
+  return location;
 }
 
 function clearLocationError(location: SavedLocation): SavedLocation {

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { SavedLocation, Units } from '../../types/weather';
 import {
   weatherApi,
@@ -25,11 +25,12 @@ export interface UseSavedLocationsResult {
   clearNotice: () => void;
   addLocation: (payload: AddLocationPayload) => void;
   removeLocation: (id: string) => void;
-  refreshLocation: (id: string) => Promise<void>;
+  refreshLocation: (id: string) => void;
 }
 
 type SavedLocationsAction = Parameters<typeof savedLocationsReducer>[1];
 type SetSavedLocations = ReturnType<typeof useLocalStorage<SavedLocation>>['setValue'];
+type RefreshTriggersById = Record<string, number>;
 
 const getErrorMessage = (err: unknown): string => {
   if (err instanceof WeatherApiError) return err.message;
@@ -89,20 +90,58 @@ const executeRefresh = async (
   }
 };
 
-const startLocationRefresh = async (
+const startLocationRefresh = (
   id: string,
   locations: readonly SavedLocation[],
   controllers: Map<string, AbortController>,
   api: WeatherApi,
   mapToSummary: NonNullable<UseSavedLocationsOptions['mapToSummary']>,
   applyAction: (action: SavedLocationsAction) => void,
-): Promise<void> => {
+): void => {
   const target = locations.find((item) => item.id === id);
   if (!target) return;
   abortControllerForId(controllers, id);
   const controller = new AbortController();
   controllers.set(id, controller);
-  await executeRefresh(target, controller, api, mapToSummary, applyAction, controllers);
+  void executeRefresh(target, controller, api, mapToSummary, applyAction, controllers);
+};
+
+const syncRefreshTriggers = (
+  triggers: RefreshTriggersById,
+  prevTriggers: RefreshTriggersById,
+  locations: readonly SavedLocation[],
+  controllers: Map<string, AbortController>,
+  api: WeatherApi,
+  mapToSummary: NonNullable<UseSavedLocationsOptions['mapToSummary']>,
+  applyAction: (action: SavedLocationsAction) => void,
+): void => {
+  for (const [id, seq] of Object.entries(triggers)) {
+    if (prevTriggers[id] === seq) continue;
+    prevTriggers[id] = seq;
+    startLocationRefresh(id, locations, controllers, api, mapToSummary, applyAction);
+  }
+};
+
+const useRefreshEffect = (
+  triggers: RefreshTriggersById,
+  locationsRef: { current: SavedLocation[] },
+  controllersRef: { current: Map<string, AbortController> },
+  api: WeatherApi,
+  mapToSummary: NonNullable<UseSavedLocationsOptions['mapToSummary']>,
+  applyAction: (action: SavedLocationsAction) => void,
+) => {
+  const prevTriggersRef = useRef<RefreshTriggersById>({});
+  useEffect(() => {
+    syncRefreshTriggers(
+      triggers,
+      prevTriggersRef.current,
+      locationsRef.current,
+      controllersRef.current,
+      api,
+      mapToSummary,
+      applyAction,
+    );
+  }, [triggers, locationsRef, controllersRef, api, mapToSummary, applyAction]);
 };
 
 const useLocationActions = (
@@ -111,12 +150,16 @@ const useLocationActions = (
   api: WeatherApi,
   mapToSummary: NonNullable<UseSavedLocationsOptions['mapToSummary']>,
 ) => {
+  const [triggers, setTriggers] = useState<RefreshTriggersById>({});
   const locationsRef = useRef<SavedLocation[]>([]);
   const controllersRef = useRef(new Map<string, AbortController>());
   useEffect(() => {
     locationsRef.current = Array.isArray(locations) ? locations : [];
   }, [locations]);
-  useEffect(() => () => abortAllControllers(controllersRef.current), []);
+  useEffect(() => {
+    const controllers = controllersRef.current;
+    return () => abortAllControllers(controllers);
+  }, []);
 
   const applyAction = useCallback(
     (action: SavedLocationsAction) =>
@@ -135,17 +178,11 @@ const useLocationActions = (
     [applyAction],
   );
   const refreshLocation = useCallback(
-    (id: string) =>
-      startLocationRefresh(
-        id,
-        locationsRef.current,
-        controllersRef.current,
-        api,
-        mapToSummary,
-        applyAction,
-      ),
-    [api, applyAction, mapToSummary],
+    (id: string) => setTriggers((prev) => ({ ...prev, [id]: (prev[id] ?? 0) + 1 })),
+    [],
   );
+  useRefreshEffect(triggers, locationsRef, controllersRef, api, mapToSummary, applyAction);
+
   return { addLocation, removeLocation, refreshLocation };
 };
 

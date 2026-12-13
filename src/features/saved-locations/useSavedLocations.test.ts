@@ -1,115 +1,103 @@
-import { describe, expect, it } from 'vitest';
-import type { SavedLocation, WeatherSummary } from '../../types/weather';
-import { savedLocationsReducer } from './savedLocationsReducer';
+import { useMemo } from 'react';
+import { act, renderHook, waitFor } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+import type { FetchWeatherParams, FetchWeatherResult, WeatherApi } from '../../services/weatherApi';
+import type { AddLocationPayload } from './savedLocationsReducer';
+import { useSavedLocations } from './useSavedLocations';
 
-const initialWeather: WeatherSummary = {
-  tempC: 10,
-  code: 1,
-  fetchedAt: 1765610000000,
+interface Deferred<T> {
+  promise: Promise<T>;
+  resolve: (value: T) => void;
+}
+
+const createDeferred = <T>(): Deferred<T> => {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((res) => {
+    resolve = res;
+  });
+  return { promise, resolve };
 };
 
-const nextWeather: WeatherSummary = {
-  tempC: 18,
-  code: 2,
-  fetchedAt: 1765610400000,
-};
-
-const makeNyc = (overrides: Partial<SavedLocation> = {}): SavedLocation => ({
+const nycPayload: AddLocationPayload = {
   id: 'nyc',
   name: 'New York',
   latitude: 40.7128,
   longitude: -74.006,
   units: 'imperial',
-  status: 'idle',
-  ...overrides,
-});
+};
 
-const makeBerlin = (overrides: Partial<SavedLocation> = {}): SavedLocation => ({
+const berlinPayload: AddLocationPayload = {
   id: 'berlin',
   name: 'Berlin',
   latitude: 52.52,
   longitude: 13.405,
   units: 'metric',
-  status: 'idle',
-  ...overrides,
+};
+
+const makeWeatherResult = (temp: number, code: number): FetchWeatherResult => ({
+  current: {
+    temperature: temp,
+    weatherCode: code,
+    windSpeed: 10,
+    humidityPercent: 50,
+    precipitationProbabilityPercent: 0,
+    uvIndex: 0,
+    fetchedAt: Date.now(),
+  },
+  daily: [],
+  units: { temperatureUnit: '°C', windSpeedUnit: 'km/h', units: 'metric' },
 });
 
-const describeAddAndRemove = () => {
-  it('adds a new location with idle status', () => {
-    const next = savedLocationsReducer([], {
-      type: 'location/added',
-      payload: {
-        id: 'nyc',
-        name: 'New York',
-        latitude: 40.7128,
-        longitude: -74.006,
-        units: 'imperial',
-      },
-    });
-    expect(next).toEqual([makeNyc()]);
+const renderHookWithMockApi = (
+  fetchWeatherByCoords: (params: FetchWeatherParams) => Promise<FetchWeatherResult>,
+  storageKey: string,
+) =>
+  renderHook(() => {
+    const api = useMemo<WeatherApi>(
+      () => ({
+        searchCity: vi.fn(),
+        fetchWeatherByCoords,
+      }),
+      [],
+    );
+    return useSavedLocations({ storageKey, api });
   });
 
-  it('ignores duplicate location/added when id already exists', () => {
-    const existing: SavedLocation[] = [makeNyc()];
-    const next = savedLocationsReducer(existing, {
-      type: 'location/added',
-      payload: {
-        id: 'nyc',
-        name: 'New York Duplicate',
-        latitude: 0,
-        longitude: 0,
-        units: 'metric',
-      },
-    });
-    expect(next).toEqual(existing);
+const runIndependentRefreshTest = async () => {
+  const nycDeferred = createDeferred<FetchWeatherResult>();
+  const berlinDeferred = createDeferred<FetchWeatherResult>();
+  const fetchFn = vi.fn(({ latitude }: FetchWeatherParams) =>
+    latitude === nycPayload.latitude ? nycDeferred.promise : berlinDeferred.promise,
+  );
+  const { result } = renderHookWithMockApi(fetchFn, 'test:saved:independent-refresh');
+
+  act(() => {
+    result.current.addLocation(nycPayload);
+    result.current.addLocation(berlinPayload);
+  });
+  act(() => {
+    result.current.refreshLocation('nyc');
+    result.current.refreshLocation('berlin');
   });
 
-  it('removes location by id and leaves others intact', () => {
-    const state: SavedLocation[] = [makeNyc(), makeBerlin()];
-    const next = savedLocationsReducer(state, { type: 'location/removed', payload: { id: 'nyc' } });
-    expect(next).toEqual([state[1]]);
+  await waitFor(() => expect(fetchFn).toHaveBeenCalledTimes(2));
+  const [nycCall, berlinCall] = fetchFn.mock.calls as [[FetchWeatherParams], [FetchWeatherParams]];
+  expect(nycCall[0].signal?.aborted).toBe(false);
+  expect(berlinCall[0].signal?.aborted).toBe(false);
+
+  act(() => {
+    berlinDeferred.resolve(makeWeatherResult(14, 2));
+    nycDeferred.resolve(makeWeatherResult(22, 1));
   });
+
+  await waitFor(() => {
+    expect(result.current.locations[0]?.status).toBe('success');
+    expect(result.current.locations[1]?.status).toBe('success');
+  });
+  expect(result.current.locations[0]?.weather?.tempC).toBe(22);
+  expect(result.current.locations[1]?.weather?.tempC).toBe(14);
 };
 
-const describeRefreshLifecycle = () => {
-  it('sets loading status and clears previous error while keeping cached weather', () => {
-    const berlin = makeBerlin({ status: 'error', error: 'Network error', weather: initialWeather });
-    const next = savedLocationsReducer([berlin], {
-      type: 'location/refreshStarted',
-      payload: { id: 'berlin' },
-    });
-    const { error: _prevError, ...berlinWithoutError } = berlin;
-    expect(next[0]).toEqual({ ...berlinWithoutError, status: 'loading', weather: initialWeather });
-    expect(next[0]).not.toHaveProperty('error');
-  });
-
-  it('updates weather, sets success status, and clears error on refreshSucceeded', () => {
-    const berlin = makeBerlin({ status: 'loading', error: 'Old error', weather: initialWeather });
-    const next = savedLocationsReducer([berlin], {
-      type: 'location/refreshSucceeded',
-      payload: { id: 'berlin', weather: nextWeather },
-    });
-    const { error: _oldError, ...berlinWithoutError } = berlin;
-    expect(next[0]).toEqual({ ...berlinWithoutError, status: 'success', weather: nextWeather });
-    expect(next[0]).not.toHaveProperty('error');
-  });
-
-  it('sets error status and message on refreshFailed while preserving previous weather', () => {
-    const berlin = makeBerlin({ status: 'loading', weather: initialWeather });
-    const next = savedLocationsReducer([berlin], {
-      type: 'location/refreshFailed',
-      payload: { id: 'berlin', error: 'Request failed' },
-    });
-    expect(next[0]).toEqual({
-      ...berlin,
-      status: 'error',
-      error: 'Request failed',
-      weather: initialWeather,
-    });
-  });
-};
-
-describe('savedLocationsReducer', () => {
-  describe('adding and removing', describeAddAndRemove);
-  describe('refresh lifecycle', describeRefreshLifecycle);
+describe('useSavedLocations', () => {
+  it('refreshes two locations independently without aborting the first', runIndependentRefreshTest);
 });

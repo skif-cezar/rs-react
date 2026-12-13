@@ -8,6 +8,9 @@ import {
   useSyncedRef,
 } from './useWeatherSearch.helpers';
 import type { CitySearchTrigger, WeatherSearchStatus } from './useWeatherSearch.types';
+import { translateCityQuery } from '../../services/translateCityQuery';
+
+const CITY_SEARCH_LANGUAGE = 'ru';
 
 interface SearchSetters {
   setCandidates: Dispatch<SetStateAction<CityCandidate[]>>;
@@ -21,6 +24,35 @@ function resetSearchState(setters: SearchSetters, status: WeatherSearchStatus = 
   setters.setSearchError(null);
 }
 
+async function resolveTranslatedCities(
+  api: WeatherApi,
+  targetQuery: string,
+  signal: AbortSignal,
+): Promise<CityCandidate[] | null> {
+  try {
+    const translatedQuery = await translateCityQuery(targetQuery, signal);
+    if (signal.aborted) return null;
+
+    const isDifferentQuery =
+      translatedQuery !== null &&
+      translatedQuery.trim().toLowerCase() !== targetQuery.trim().toLowerCase();
+
+    if (!isDifferentQuery) return [];
+
+    const secondResults = await api.searchCity({
+      query: translatedQuery,
+      language: CITY_SEARCH_LANGUAGE,
+      signal,
+    });
+    if (signal.aborted) return null;
+
+    return secondResults.cities;
+  } catch (translationError: unknown) {
+    if (isAbortError(translationError, signal)) return null;
+    return [];
+  }
+}
+
 async function executeCitySearch(
   api: WeatherApi,
   targetQuery: string,
@@ -29,13 +61,29 @@ async function executeCitySearch(
   setters: SearchSetters,
 ): Promise<void> {
   resetSearchState(setters, 'loading');
+
   try {
-    const results = await api.searchCity({ query: targetQuery, signal: controller.signal });
+    const firstResults = await api.searchCity({
+      query: targetQuery,
+      language: CITY_SEARCH_LANGUAGE,
+      signal: controller.signal,
+    });
     if (controller.signal.aborted) return;
-    setters.setCandidates(results.cities);
+
+    let cities = firstResults.cities;
+
+    if (cities.length === 0) {
+      const fallbackCities = await resolveTranslatedCities(api, targetQuery, controller.signal);
+      if (controller.signal.aborted || fallbackCities === null) return;
+      cities = fallbackCities;
+    }
+
+    setters.setCandidates(cities);
     setters.setSearchStatus('success');
+    setters.setSearchError(null);
   } catch (err: unknown) {
     if (isAbortError(err, controller.signal)) return;
+
     resetSearchState(setters, 'error');
     setters.setSearchError(getErrorMessage(err, 'Не удалось выполнить поиск города.'));
   } finally {
