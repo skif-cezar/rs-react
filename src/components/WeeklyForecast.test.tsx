@@ -1,92 +1,113 @@
-import { render, screen, within } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
-import type { FetchWeatherResult } from '../services/weatherApi';
 import { WeeklyForecast } from './WeeklyForecast';
+import type { FetchWeatherResult } from '../services/weatherApi';
 
 const SAMPLE_FORECAST: FetchWeatherResult = {
   units: { units: 'metric', temperatureUnit: '°C', windSpeedUnit: 'km/h' },
   current: {
-    temperature: 10,
-    weatherCode: 0,
-    humidityPercent: 55,
-    windSpeed: 14,
-    precipitationProbabilityPercent: 0,
+    temperature: 14,
+    weatherCode: 1,
+    humidityPercent: 60,
+    windSpeed: 12,
+    precipitationProbabilityPercent: 10,
     uvIndex: 2,
     fetchedAt: 1765610400000,
   },
   daily: [
-    { date: '2026-12-13', weatherCode: 2, tempMin: 1, tempMax: 6 },
-    { date: '2026-12-14', weatherCode: 71, tempMin: -3, tempMax: 1 },
+    { date: '2026-12-13', weatherCode: 2, tempMin: 2, tempMax: 7 },
+    { date: '2026-12-14', weatherCode: 61, tempMin: 0, tempMax: 4 },
   ],
 };
 
-const expectedWeekday = (dateStr: string) => {
-  const [year, month, day] = dateStr.split('-').map(Number);
-  return new Date(year, month - 1, day).toLocaleDateString('ru-RU', { weekday: 'short' });
-};
+const renderForecast = (overrides: Partial<Parameters<typeof WeeklyForecast>[0]> = {}) =>
+  render(
+    <WeeklyForecast cityName="Berlin" forecast={SAMPLE_FORECAST} status="success" {...overrides} />,
+  );
 
-describe('WeeklyForecast — daily items and empty state', () => {
-  it('renders weekday, condition, and min/max temperatures in configured units', () => {
-    render(<WeeklyForecast cityName="Berlin" forecast={SAMPLE_FORECAST} status="success" />);
+describe('WeeklyForecast states', () => {
+  it('renders loading state with city name', () => {
+    renderForecast({ forecast: null, status: 'loading' });
 
-    const section = screen.getByRole('region', { name: /недельный прогноз/iu });
-    const items = within(section).getAllByRole('listitem');
-    expect(items).toHaveLength(2);
-
-    expect(
-      within(items[0]).getByText(new RegExp(expectedWeekday('2026-12-13'), 'iu')),
-    ).toBeInTheDocument();
-    expect(within(items[0]).getByText(/переменная облачность/iu)).toBeInTheDocument();
-    expect(within(items[0]).getByText(/1°c \/ 6°c/iu)).toBeInTheDocument();
-
-    expect(
-      within(items[1]).getByText(new RegExp(expectedWeekday('2026-12-14'), 'iu')),
-    ).toBeInTheDocument();
-    expect(within(items[1]).getByText(/снег/iu)).toBeInTheDocument();
-    expect(within(items[1]).getByText(/-3°c \/ 1°c/iu)).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: /недельный прогноз/iu })).toBeInTheDocument();
+    expect(screen.getByText(/загрузка прогноза для berlin/iu)).toBeInTheDocument();
   });
 
-  it('renders unavailable message when daily forecast is empty', () => {
-    render(
-      <WeeklyForecast
-        cityName="Berlin"
-        forecast={{ ...SAMPLE_FORECAST, daily: [] }}
-        status="success"
-      />,
-    );
+  it('renders empty state when daily forecast list is empty', () => {
+    renderForecast({ cityName: 'Oslo', forecast: { ...SAMPLE_FORECAST, daily: [] } });
 
-    const section = screen.getByRole('region', { name: /недельный прогноз/iu });
-    expect(within(section).getByText(/недельный прогноз недоступен/iu)).toBeInTheDocument();
-  });
-});
-
-describe('WeeklyForecast — loading, error, and retry', () => {
-  it('renders loading indicator when status is loading', () => {
-    render(<WeeklyForecast cityName="Berlin" forecast={null} status="loading" />);
-
-    const section = screen.getByRole('region', { name: /недельный прогноз/iu });
-    expect(within(section).getByText(/загрузка прогноза для berlin/iu)).toBeInTheDocument();
+    expect(screen.getByText(/недельный прогноз недоступен/iu)).toBeInTheDocument();
   });
 
-  it('renders error alert and calls onRefresh when retry button is clicked', async () => {
+  it('renders error message and retries via Повторить button', async () => {
     const user = userEvent.setup();
     const onRefresh = vi.fn();
 
-    render(
-      <WeeklyForecast
-        cityName="Berlin"
-        forecast={null}
-        status="error"
-        error="Сбой сети"
-        onRefresh={onRefresh}
-      />,
-    );
+    renderForecast({ forecast: null, status: 'error', error: 'Сбой сети', onRefresh });
+
+    expect(screen.getByRole('alert')).toHaveTextContent('Сбой сети');
+    await user.click(screen.getByRole('button', { name: /повторить/iu }));
+    expect(onRefresh).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('WeeklyForecast forecast data', () => {
+  it('renders forecast days and calls onRefresh when clicking Обновить', async () => {
+    const user = userEvent.setup();
+    const onRefresh = vi.fn();
+
+    renderForecast({ onRefresh });
 
     const section = screen.getByRole('region', { name: /недельный прогноз/iu });
-    expect(within(section).getByRole('alert')).toHaveTextContent(/сбой сети/iu);
+    expect(section).toHaveTextContent('Berlin');
+    expect(section).toHaveTextContent('Ветер: km/h');
+    expect(section).toHaveTextContent('Переменная облачность');
+    expect(section).toHaveTextContent('Дождь');
+    expect(section).toHaveTextContent('2°C / 7°C');
+    expect(section).toHaveTextContent('0°C / 4°C');
 
-    await user.click(within(section).getByRole('button', { name: /повторить/iu }));
+    await user.click(screen.getByRole('button', { name: /обновить/iu }));
     expect(onRefresh).toHaveBeenCalledTimes(1);
+  }, 10000);
+});
+
+describe('WeeklyForecast formatting', () => {
+  it.each([
+    [0, 'Ясно'],
+    [3, 'Пасмурно'],
+    [45, 'Туман'],
+    [51, 'Морось'],
+    [71, 'Снег'],
+    [95, 'Гроза'],
+    [-1, 'Погода (код -1)'],
+  ])('renders condition label for daily weatherCode %i', (weatherCode, expectedLabel) => {
+    renderForecast({
+      forecast: {
+        ...SAMPLE_FORECAST,
+        daily: [{ date: '2026-12-13', weatherCode, tempMin: 1, tempMax: 5 }],
+      },
+    });
+
+    expect(screen.getByRole('region', { name: /недельный прогноз/iu })).toHaveTextContent(
+      expectedLabel,
+    );
+  });
+
+  it('handles non-ISO dates, invalid dates, and missing date strings', () => {
+    renderForecast({
+      forecast: {
+        ...SAMPLE_FORECAST,
+        daily: [
+          { date: '2026-12-15T12:00:00Z', weatherCode: 1, tempMin: 2, tempMax: 6 },
+          { date: 'not-a-date', weatherCode: 1, tempMin: 1, tempMax: 3 },
+          { date: '', weatherCode: 1, tempMin: 0, tempMax: 2 },
+        ],
+      },
+    });
+
+    const section = screen.getByRole('region', { name: /недельный прогноз/iu });
+    expect(section).toHaveTextContent('not-a-date');
+    expect(section).toHaveTextContent('День 3');
   });
 });

@@ -28,6 +28,8 @@ const renderWeather = (overrides: Partial<Parameters<typeof CurrentWeather>[0]> 
     />,
   );
 
+const escapeRegExp = (value: string) => value.replaceAll(/[.*+?^${}()|[\]\\]/gu, '\\$&');
+
 describe('CurrentWeather — weather details', () => {
   it('renders location, temperature, condition, wind speed, and dashes for null metrics', () => {
     renderWeather();
@@ -41,6 +43,41 @@ describe('CurrentWeather — weather details', () => {
     expect(within(section).getByText(/влажность: —/iu)).toBeInTheDocument();
     expect(within(section).getByText(/осадки: —/iu)).toBeInTheDocument();
     expect(within(section).getByText(/уф-индекс: —/iu)).toBeInTheDocument();
+  });
+
+  it('renders populated humidity, precipitation, and UV index values', () => {
+    renderWeather({
+      current: {
+        ...SAMPLE_CURRENT,
+        humidityPercent: 65,
+        precipitationProbabilityPercent: 30,
+        uvIndex: 4,
+      },
+    });
+    const section = screen.getByRole('region', { name: /текущая погода/iu });
+
+    expect(within(section).getByText(/влажность: 65%/iu)).toBeInTheDocument();
+    expect(within(section).getByText(/осадки: 30%/iu)).toBeInTheDocument();
+    expect(within(section).getByText(/уф-индекс: 4/iu)).toBeInTheDocument();
+  });
+});
+
+describe('CurrentWeather — condition codes', () => {
+  it.each([
+    [0, 'Ясно'],
+    [3, 'Пасмурно'],
+    [45, 'Туман'],
+    [51, 'Морось'],
+    [71, 'Снег'],
+    [95, 'Гроза'],
+    [10, 'Погода (код 10)'],
+  ])('renders condition label for weatherCode %i', (weatherCode, expectedLabel) => {
+    renderWeather({ current: { ...SAMPLE_CURRENT, weatherCode } });
+    const section = screen.getByRole('region', { name: /текущая погода/iu });
+
+    expect(
+      within(section).getByText(new RegExp(escapeRegExp(expectedLabel), 'iu')),
+    ).toBeInTheDocument();
   });
 });
 

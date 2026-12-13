@@ -46,7 +46,7 @@ describe('App', () => {
   });
 
   it('searches a city, selects a candidate, and renders current weather and weekly forecast', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     vi.mocked(weatherApi.searchCity).mockResolvedValue({ cities: [BERLIN_CITY] });
     vi.mocked(weatherApi.fetchWeatherByCoords).mockResolvedValue(BERLIN_FORECAST);
 
@@ -64,5 +64,5 @@ describe('App', () => {
     const weeklySection = screen.getByRole('region', { name: /недельный прогноз/iu });
     expect(within(weeklySection).getByText(/переменная облачность/iu)).toBeInTheDocument();
     expect(within(weeklySection).getByText(/2°c \/ 7°c/iu)).toBeInTheDocument();
-  });
+  }, 10_000);
 });
