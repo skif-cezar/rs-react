@@ -4,6 +4,17 @@ import type { CityCandidate, FetchWeatherResult, WeatherApi } from '../../servic
 export type WeatherSearchStatus = 'idle' | 'loading' | 'success' | 'error';
 export type ForecastLoadStatus = 'idle' | 'loading' | 'success' | 'error';
 
+export interface CitySearchTrigger {
+  query: string;
+  requestId: number;
+}
+
+export interface ForecastTrigger {
+  city: CityCandidate | null;
+  units: Units;
+  requestId: number;
+}
+
 export interface UseWeatherSearchOptions {
   units: Units;
   api?: WeatherApi;
@@ -21,7 +32,7 @@ export interface UseWeatherSearchResult {
   forecastStatus: ForecastLoadStatus;
   forecastError: string | null;
   setQuery: (nextQuery: string) => void;
-  searchCities: (overrideQuery?: string) => Promise<void>;
+  searchCities: (overrideQuery?: string) => void;
   clearSearch: () => void;
   selectCity: (city: CityCandidate) => Promise<void>;
   refreshForecast: () => Promise<void>;

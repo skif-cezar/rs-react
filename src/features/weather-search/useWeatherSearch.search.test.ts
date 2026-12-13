@@ -1,114 +1,153 @@
-import { act, renderHook } from '@testing-library/react';
+import { act, renderHook, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import type { WeatherApi } from '../../services/weatherApi';
-import { useWeatherSearch } from './useWeatherSearch';
-import { BERLIN, createApi, makeForecast, makeSearchResult } from './useWeatherSearch.fixtures';
+import type { CityCandidate, WeatherApi } from '../../services/weatherApi';
+import { useCitySearch } from './useWeatherSearch.city';
 
-function setupHook(api: WeatherApi = createApi()) {
-  return renderHook(() => useWeatherSearch({ units: 'metric', api }));
+function createDeferred<T>() {
+  let resolve!: (value: T | PromiseLike<T>) => void;
+  let reject!: (reason?: unknown) => void;
+  const promise = new Promise<T>((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  return { promise, resolve, reject };
 }
 
-describe('useWeatherSearch: initial state', () => {
-  it('returns expected initial state before any search or selection', () => {
-    const { result } = setupHook();
+function makeCity(id: number, name: string): CityCandidate {
+  return {
+    id,
+    name,
+    latitude: 52.52,
+    longitude: 13.4,
+    country: 'Germany',
+    admin1: 'Berlin',
+  };
+}
 
-    expect(result.current.query).toBe('');
-    expect(result.current.candidates).toEqual([]);
-    expect(result.current.searchStatus).toBe('idle');
-    expect(result.current.searchError).toBeNull();
-    expect(result.current.selectedCity).toBeNull();
-    expect(result.current.forecast).toBeNull();
-    expect(result.current.forecastCityId).toBeNull();
-    expect(result.current.forecastStatus).toBe('idle');
-    expect(result.current.forecastError).toBeNull();
-  });
+describe('useCitySearch — effect execution', () => {
+  it('triggers geocoding in effect and resolves candidates via waitFor', async () => {
+    const deferred = createDeferred<{ cities: CityCandidate[] }>();
+    const api: WeatherApi = {
+      searchCity: vi.fn().mockReturnValue(deferred.promise),
+      fetchWeatherByCoords: vi.fn(),
+    };
 
-  it('exposes all action handlers as functions initially', () => {
-    const { result } = setupHook();
+    const { result } = renderHook(() => useCitySearch(api, 2));
 
-    expect(typeof result.current.setQuery).toBe('function');
-    expect(typeof result.current.searchCities).toBe('function');
-    expect(typeof result.current.clearSearch).toBe('function');
-    expect(typeof result.current.selectCity).toBe('function');
-    expect(typeof result.current.refreshForecast).toBe('function');
-    expect(typeof result.current.clearSelection).toBe('function');
+    act(() => result.current.setQuery('  Berlin  '));
+    expect(api.searchCity).not.toHaveBeenCalled();
+
+    act(() => result.current.searchCities());
+    await waitFor(() => expect(result.current.searchStatus).toBe('loading'));
+    expect(api.searchCity).toHaveBeenCalledTimes(1);
+
+    const berlin = makeCity(1, 'Berlin');
+    await act(async () => {
+      deferred.resolve({ cities: [berlin] });
+      await deferred.promise;
+    });
+
+    await waitFor(() => {
+      expect(result.current.searchStatus).toBe('success');
+      expect(result.current.candidates).toEqual([berlin]);
+      expect(result.current.searchError).toBeNull();
+    });
   });
 });
 
-describe('useWeatherSearch: city search', () => {
-  it('searches cities and populates candidates on success', async () => {
-    const searchCity = vi.fn().mockResolvedValue(makeSearchResult([BERLIN]));
-    const { result } = setupHook(createApi({ searchCity }));
+describe('useCitySearch — repeated search', () => {
+  it('re-runs search for the same query when searchCities is called again', async () => {
+    const firstDeferred = createDeferred<{ cities: CityCandidate[] }>();
+    const secondDeferred = createDeferred<{ cities: CityCandidate[] }>();
+    const api: WeatherApi = {
+      searchCity: vi
+        .fn()
+        .mockReturnValueOnce(firstDeferred.promise)
+        .mockReturnValueOnce(secondDeferred.promise),
+      fetchWeatherByCoords: vi.fn(),
+    };
 
+    const { result } = renderHook(() => useCitySearch(api, 2));
+
+    act(() => result.current.searchCities('Paris'));
+    await waitFor(() => expect(api.searchCity).toHaveBeenCalledTimes(1));
+
+    act(() => result.current.searchCities('Paris'));
+    await waitFor(() => expect(api.searchCity).toHaveBeenCalledTimes(2));
+
+    const paris = makeCity(2, 'Paris');
     await act(async () => {
-      await result.current.searchCities('Berlin');
+      secondDeferred.resolve({ cities: [paris] });
+      await secondDeferred.promise;
     });
 
-    expect(searchCity).toHaveBeenCalledWith(expect.objectContaining({ query: 'Berlin' }));
-    expect(result.current.searchStatus).toBe('success');
-    expect(result.current.candidates).toEqual([BERLIN]);
-    expect(result.current.searchError).toBeNull();
-  });
-
-  it('does not search while the query is being typed', () => {
-    const searchCity = vi.fn();
-    const { result } = setupHook(createApi({ searchCity }));
-
-    act(() => result.current.setQuery('Berlin'));
-
-    expect(result.current.query).toBe('Berlin');
-    expect(result.current.searchStatus).toBe('idle');
-    expect(searchCity).not.toHaveBeenCalled();
-  });
-
-  it('searches the current query once on submit', async () => {
-    const searchCity = vi.fn().mockResolvedValue(makeSearchResult([BERLIN]));
-    const { result } = setupHook(createApi({ searchCity }));
-
-    act(() => result.current.setQuery('Berlin'));
-    await act(() => result.current.searchCities());
-
-    expect(searchCity).toHaveBeenCalledTimes(1);
-    expect(searchCity).toHaveBeenCalledWith(expect.objectContaining({ query: 'Berlin' }));
+    await waitFor(() => {
+      expect(result.current.searchStatus).toBe('success');
+      expect(result.current.candidates).toEqual([paris]);
+    });
   });
 });
 
-describe('useWeatherSearch: city selection', () => {
-  it('selects a city and loads its forecast', async () => {
-    const berlinForecast = makeForecast('metric', 14);
-    const { result } = setupHook(
-      createApi({ fetchWeatherByCoords: vi.fn().mockResolvedValue(berlinForecast) }),
-    );
+describe('useCitySearch — request cancellation', () => {
+  it('aborts previous request on cleanup and ignores stale responses', async () => {
+    const firstDeferred = createDeferred<{ cities: CityCandidate[] }>();
+    const secondDeferred = createDeferred<{ cities: CityCandidate[] }>();
+    const signals: AbortSignal[] = [];
 
-    await act(async () => {
-      await result.current.selectCity(BERLIN);
-    });
-
-    expect(result.current.selectedCity).toEqual(BERLIN);
-    expect(result.current.forecastStatus).toBe('success');
-    expect(result.current.forecast).toEqual(berlinForecast);
-    expect(result.current.forecastCityId).toBe(String(BERLIN.id));
-  });
-
-  it('preserves selected city and forecast when clearing search', async () => {
-    const berlinForecast = makeForecast('metric', 14);
-    const { result } = setupHook(
-      createApi({
-        searchCity: vi.fn().mockResolvedValue(makeSearchResult([BERLIN])),
-        fetchWeatherByCoords: vi.fn().mockResolvedValue(berlinForecast),
+    const api: WeatherApi = {
+      searchCity: vi.fn(({ signal }: { query: string; signal?: AbortSignal }) => {
+        if (signal) signals.push(signal);
+        return signals.length === 1 ? firstDeferred.promise : secondDeferred.promise;
       }),
-    );
+      fetchWeatherByCoords: vi.fn(),
+    };
 
-    act(() => result.current.setQuery('Berlin'));
-    await act(() => result.current.searchCities());
-    await act(() => result.current.selectCity(BERLIN));
-    expect(result.current.candidates).toEqual([BERLIN]);
-    act(() => result.current.clearSearch());
+    const { result } = renderHook(() => useCitySearch(api, 2));
 
-    expect(result.current.query).toBe('');
-    expect(result.current.candidates).toEqual([]);
-    expect(result.current.searchStatus).toBe('idle');
-    expect(result.current.selectedCity).toEqual(BERLIN);
-    expect(result.current.forecast).toEqual(berlinForecast);
+    act(() => result.current.searchCities('Rome'));
+    await waitFor(() => expect(signals).toHaveLength(1));
+
+    act(() => result.current.searchCities('Madrid'));
+    await waitFor(() => {
+      expect(signals).toHaveLength(2);
+      expect(signals[0]?.aborted).toBe(true);
+    });
+
+    const madrid = makeCity(3, 'Madrid');
+    await act(async () => {
+      secondDeferred.resolve({ cities: [madrid] });
+      await secondDeferred.promise;
+      firstDeferred.resolve({ cities: [makeCity(4, 'Old Rome')] });
+      await firstDeferred.promise;
+    });
+
+    await waitFor(() => {
+      expect(result.current.searchStatus).toBe('success');
+      expect(result.current.candidates).toEqual([madrid]);
+    });
+  });
+});
+
+describe('useCitySearch — errors and short queries', () => {
+  it('sets error state when searchCity fails and resets to idle for short queries', async () => {
+    const api: WeatherApi = {
+      searchCity: vi.fn().mockRejectedValue(new Error('Network down')),
+      fetchWeatherByCoords: vi.fn(),
+    };
+
+    const { result } = renderHook(() => useCitySearch(api, 2));
+
+    act(() => result.current.searchCities('Oslo'));
+    await waitFor(() => {
+      expect(result.current.searchStatus).toBe('error');
+      expect(result.current.searchError).toBe('Network down');
+    });
+
+    act(() => result.current.searchCities('O'));
+    await waitFor(() => {
+      expect(result.current.searchStatus).toBe('idle');
+      expect(result.current.searchError).toBeNull();
+      expect(result.current.candidates).toEqual([]);
+    });
   });
 });

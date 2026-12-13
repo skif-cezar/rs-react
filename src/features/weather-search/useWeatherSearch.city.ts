@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { Dispatch, SetStateAction } from 'react';
 import type { CityCandidate, WeatherApi } from '../../services/weatherApi';
 import {
@@ -7,7 +7,7 @@ import {
   useAbortController,
   useSyncedRef,
 } from './useWeatherSearch.helpers';
-import type { WeatherSearchStatus } from './useWeatherSearch.types';
+import type { CitySearchTrigger, WeatherSearchStatus } from './useWeatherSearch.types';
 
 interface SearchSetters {
   setCandidates: Dispatch<SetStateAction<CityCandidate[]>>;
@@ -21,7 +21,7 @@ function resetSearchState(setters: SearchSetters, status: WeatherSearchStatus = 
   setters.setSearchError(null);
 }
 
-async function runSearchRequest(
+async function executeCitySearch(
   api: WeatherApi,
   targetQuery: string,
   controller: AbortController,
@@ -67,27 +67,53 @@ function useSearchState() {
   return { candidates, searchStatus, searchError, setters };
 }
 
+function useCitySearchEffect(
+  api: WeatherApi,
+  minQueryLength: number,
+  searchTrigger: CitySearchTrigger,
+  abort: ReturnType<typeof useAbortController>,
+  setters: SearchSetters,
+): void {
+  useEffect(() => {
+    if (searchTrigger.requestId === 0) return;
+
+    if (searchTrigger.query.length < minQueryLength) {
+      abort.clear();
+      resetSearchState(setters, 'idle');
+      return;
+    }
+
+    const controller = abort.replace();
+    void executeCitySearch(api, searchTrigger.query, controller, abort.releaseIfCurrent, setters);
+
+    return () => {
+      abort.releaseIfCurrent(controller);
+      controller.abort();
+    };
+  }, [abort, api, minQueryLength, searchTrigger, setters]);
+}
+
 export function useCitySearch(api: WeatherApi, minQueryLength: number) {
   const { query, queryRef, updateQuery } = useQueryState();
   const { setters, ...searchState } = useSearchState();
+  const [searchTrigger, setSearchTrigger] = useState<CitySearchTrigger>({
+    query: '',
+    requestId: 0,
+  });
   const abort = useAbortController();
 
+  useCitySearchEffect(api, minQueryLength, searchTrigger, abort, setters);
+
   const searchCities = useCallback(
-    async (overrideQuery?: string): Promise<void> => {
+    (overrideQuery?: string): void => {
       const targetQuery = (overrideQuery ?? queryRef.current).trim();
-      if (targetQuery.length < minQueryLength) {
-        abort.clear();
-        resetSearchState(setters, 'idle');
-        return;
-      }
-      await runSearchRequest(api, targetQuery, abort.replace(), abort.releaseIfCurrent, setters);
+      setSearchTrigger((prev) => ({ query: targetQuery, requestId: prev.requestId + 1 }));
     },
-    [abort, api, minQueryLength, queryRef, setters],
+    [queryRef],
   );
 
   const setQuery = useCallback(
     (nextQuery: string): void => {
-      // Загрузка и ошибка относятся к прежнему запросу, а готовые результаты сохраняем.
       if (nextQuery.trim() !== queryRef.current.trim()) {
         abort.clear();
         setters.setSearchStatus((status) => (status === 'success' ? status : 'idle'));
@@ -101,15 +127,9 @@ export function useCitySearch(api: WeatherApi, minQueryLength: number) {
   const clearSearch = useCallback((): void => {
     abort.clear();
     updateQuery('');
+    setSearchTrigger({ query: '', requestId: 0 });
     resetSearchState(setters, 'idle');
   }, [abort, setters, updateQuery]);
 
-  return {
-    query,
-    ...searchState,
-    setQuery,
-    searchCities,
-    clearSearch,
-    abortSearch: abort.clear,
-  };
+  return { query, ...searchState, setQuery, searchCities, clearSearch, abortSearch: abort.clear };
 }

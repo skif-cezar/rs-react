@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef } from 'react';
+import { useCallback, useEffect, useMemo, useRef } from 'react';
 import type { MutableRefObject } from 'react';
 import { WeatherApiError } from '../../services/weatherApi';
 
@@ -35,5 +35,5 @@ export function useAbortController() {
   const releaseIfCurrent = useCallback((controller: AbortController): void => {
     if (controllerRef.current === controller) controllerRef.current = null;
   }, []);
-  return { replace, clear, releaseIfCurrent };
+  return useMemo(() => ({ replace, clear, releaseIfCurrent }), [replace, clear, releaseIfCurrent]);
 }
