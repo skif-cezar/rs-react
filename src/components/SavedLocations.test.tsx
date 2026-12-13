@@ -7,6 +7,10 @@ import { SAVED_LOCATIONS_STORAGE_KEY } from '../features/saved-locations/useSave
 
 type WeatherResponse = Awaited<ReturnType<typeof weatherApi.fetchWeatherByCoords>>;
 
+interface StoredLocationRecord {
+  units?: unknown;
+}
+
 const NEW_YORK_CITY = {
   id: 5128581,
   name: 'New York',
@@ -46,6 +50,16 @@ function mockWeatherApis(responses: WeatherResponse[]) {
   return spy;
 }
 
+function readSavedLocations(): StoredLocationRecord[] {
+  const raw: unknown = JSON.parse(localStorage.getItem(SAVED_LOCATIONS_STORAGE_KEY) ?? '[]');
+  if (!Array.isArray(raw)) {
+    throw new TypeError('Сохранённые локации должны быть массивом');
+  }
+  return raw.filter(
+    (item): item is StoredLocationRecord => typeof item === 'object' && item !== null,
+  );
+}
+
 async function searchAndSaveNewYork(user: ReturnType<typeof userEvent.setup>) {
   await user.click(screen.getByRole('button', { name: /°F \(imperial\)/iu }));
   await user.type(screen.getByRole('searchbox'), 'New York');
@@ -78,8 +92,8 @@ describe('SavedLocations integration in App', () => {
     expect(within(card).getByText(/\(°F\)/u)).toBeInTheDocument();
     expect(within(card).getByText(/68°F/u)).toBeInTheDocument();
 
-    const stored = JSON.parse(localStorage.getItem(SAVED_LOCATIONS_STORAGE_KEY) ?? '[]');
-    expect(stored[0].units).toBe('imperial');
+    const stored = readSavedLocations();
+    expect(stored[0]?.units).toBe('imperial');
   });
 
   it('обновляет карточку с сохранёнными единицами и удаляет её', async () => {
