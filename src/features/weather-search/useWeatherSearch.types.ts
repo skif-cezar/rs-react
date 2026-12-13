@@ -34,7 +34,7 @@ export interface UseWeatherSearchResult {
   setQuery: (nextQuery: string) => void;
   searchCities: (overrideQuery?: string) => void;
   clearSearch: () => void;
-  selectCity: (city: CityCandidate) => Promise<void>;
-  refreshForecast: () => Promise<void>;
+  selectCity: (city: CityCandidate) => void;
+  refreshForecast: () => void;
   clearSelection: () => void;
 }

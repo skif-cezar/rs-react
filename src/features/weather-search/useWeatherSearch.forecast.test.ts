@@ -1,4 +1,5 @@
-import { act, renderHook } from '@testing-library/react';
+import { useMemo } from 'react';
+import { act, renderHook, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import {
   WeatherApiError,
@@ -14,13 +15,15 @@ function renderForecastHook(
   units: Units = 'metric',
 ) {
   return renderHook(
-    ({ activeUnits }: { activeUnits: Units }) =>
-      useWeatherSearch({ units: activeUnits, api: createApi({ fetchWeatherByCoords }) }),
+    ({ activeUnits }: { activeUnits: Units }) => {
+      const api = useMemo(() => createApi({ fetchWeatherByCoords }), []);
+      return useWeatherSearch({ units: activeUnits, api });
+    },
     { initialProps: { activeUnits: units } },
   );
 }
 
-describe('useWeatherSearch: forecast loading and units', () => {
+describe('useWeatherSearch: forecast loading', () => {
   it('clears previous forecast during loading and links new city id', async () => {
     const osloDeferred = createDeferred<FetchWeatherResult>();
     const osloForecast = makeForecast('metric', 5);
@@ -30,26 +33,37 @@ describe('useWeatherSearch: forecast loading and units', () => {
       .mockImplementationOnce(() => osloDeferred.promise);
     const { result } = renderForecastHook(fn);
 
-    await act(() => result.current.selectCity(BERLIN));
-    let osloPromise!: Promise<void>;
     act(() => {
-      osloPromise = result.current.selectCity(OSLO);
+      result.current.selectCity(BERLIN);
+    });
+
+    await waitFor(() => {
+      expect(result.current.forecastStatus).toBe('success');
+    });
+
+    act(() => {
+      result.current.selectCity(OSLO);
     });
 
     expect(result.current.forecastStatus).toBe('loading');
     expect(result.current.forecast).toBeNull();
     expect(result.current.forecastCityId).toBeNull();
 
-    await act(async () => {
+    act(() => {
       osloDeferred.resolve(osloForecast);
-      await osloPromise;
+    });
+
+    await waitFor(() => {
+      expect(result.current.forecastStatus).toBe('success');
     });
 
     expect(result.current.selectedCity).toEqual(OSLO);
     expect(result.current.forecast).toEqual(osloForecast);
     expect(result.current.forecastCityId).toBe(String(OSLO.id));
   });
+});
 
+describe('useWeatherSearch: forecast units', () => {
   it('refetches forecast when units change while a city is selected', async () => {
     const imperialForecast = makeForecast('imperial', 68);
     const fn = vi
@@ -58,16 +72,25 @@ describe('useWeatherSearch: forecast loading and units', () => {
       .mockResolvedValueOnce(imperialForecast);
     const { result, rerender } = renderForecastHook(fn, 'metric');
 
-    await act(() => result.current.selectCity(BERLIN));
-    rerender({ activeUnits: 'imperial' });
-    await act(async () => {});
+    act(() => {
+      result.current.selectCity(BERLIN);
+    });
 
-    expect(fn).toHaveBeenCalledTimes(2);
-    expect(result.current.forecast).toEqual(imperialForecast);
+    await waitFor(() => {
+      expect(result.current.forecastStatus).toBe('success');
+    });
+
+    rerender({ activeUnits: 'imperial' });
+
+    await waitFor(() => {
+      expect(fn).toHaveBeenCalledTimes(2);
+      expect(result.current.forecastStatus).toBe('success');
+      expect(result.current.forecast).toEqual(imperialForecast);
+    });
   });
 });
 
-describe('useWeatherSearch: forecast abort and errors', () => {
+describe('useWeatherSearch: forecast abort', () => {
   it('aborts previous forecast request when another city is selected first', async () => {
     const firstDeferred = createDeferred<FetchWeatherResult>();
     const secondForecast = makeForecast('metric', 8);
@@ -77,31 +100,48 @@ describe('useWeatherSearch: forecast abort and errors', () => {
       .mockResolvedValueOnce(secondForecast);
     const { result } = renderForecastHook(fn);
 
-    let firstPromise!: Promise<void>;
     act(() => {
-      firstPromise = result.current.selectCity(BERLIN);
+      result.current.selectCity(BERLIN);
     });
-    await act(() => result.current.selectCity(OSLO));
+
+    await waitFor(() => {
+      expect(fn).toHaveBeenCalledTimes(1);
+    });
+
+    act(() => {
+      result.current.selectCity(OSLO);
+    });
 
     const [firstParams] = fn.mock.calls[0] as [FetchWeatherParams];
     expect(firstParams.signal?.aborted).toBe(true);
-    await act(async () => {
+
+    act(() => {
       firstDeferred.resolve(makeForecast('metric', 19));
-      await firstPromise;
+    });
+
+    await waitFor(() => {
+      expect(result.current.forecastStatus).toBe('success');
     });
 
     expect(result.current.forecast).toEqual(secondForecast);
   });
+});
 
+describe('useWeatherSearch: forecast errors', () => {
   it('captures forecast error without clearing selectedCity', async () => {
     const errorMessage = 'Превышено время ожидания ответа от сервера.';
     const fn = vi.fn().mockRejectedValue(new WeatherApiError('timeout', errorMessage));
     const { result } = renderForecastHook(fn);
 
-    await act(() => result.current.selectCity(BERLIN));
+    act(() => {
+      result.current.selectCity(BERLIN);
+    });
+
+    await waitFor(() => {
+      expect(result.current.forecastStatus).toBe('error');
+    });
 
     expect(result.current.selectedCity).toEqual(BERLIN);
-    expect(result.current.forecastStatus).toBe('error');
     expect(result.current.forecastError).toBe(errorMessage);
   });
 });

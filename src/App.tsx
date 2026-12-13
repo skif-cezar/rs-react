@@ -18,7 +18,7 @@ interface ForecastSectionsProps {
   forecast: FetchWeatherResult | null;
   status: ForecastLoadStatus;
   error: string | null;
-  onRefresh: () => Promise<void>;
+  onRefresh: () => void;
 }
 
 const ForecastSections = ({

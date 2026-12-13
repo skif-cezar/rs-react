@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { MutableRefObject, Dispatch, SetStateAction } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import type { Dispatch, SetStateAction } from 'react';
 import type { Units } from '../../types/weather';
 import {
   weatherApi,
@@ -7,12 +7,7 @@ import {
   type FetchWeatherResult,
   type WeatherApi,
 } from '../../services/weatherApi';
-import {
-  getErrorMessage,
-  isAbortError,
-  useAbortController,
-  useSyncedRef,
-} from './useWeatherSearch.helpers';
+import { getErrorMessage, isAbortError, useAbortController } from './useWeatherSearch.helpers';
 import { useCitySearch } from './useWeatherSearch.city';
 import type {
   ForecastLoadStatus,
@@ -67,19 +62,6 @@ async function runForecastRequest(
   }
 }
 
-function useUnitsSync(
-  units: Units,
-  selectedCityRef: MutableRefObject<CityCandidate | null>,
-  loadForecastFor: (city: CityCandidate, targetUnits: Units) => Promise<void>,
-): void {
-  const prevUnitsRef = useRef<Units>(units);
-  useEffect(() => {
-    if (prevUnitsRef.current === units) return;
-    prevUnitsRef.current = units;
-    if (selectedCityRef.current) void loadForecastFor(selectedCityRef.current, units);
-  }, [units, selectedCityRef, loadForecastFor]);
-}
-
 function useForecastState() {
   const [forecast, setForecast] = useState<FetchWeatherResult | null>(null);
   const [forecastCityId, setForecastCityId] = useState<string | null>(null);
@@ -92,58 +74,39 @@ function useForecastState() {
   return { forecast, forecastCityId, forecastStatus, forecastError, setters };
 }
 
-function useSelectedCity() {
-  const [selectedCity, setSelectedCity] = useState<CityCandidate | null>(null);
-  const selectedCityRef = useSyncedRef(selectedCity);
-  const updateSelectedCity = useCallback(
-    (city: CityCandidate | null): void => {
-      selectedCityRef.current = city;
-      setSelectedCity(city);
-    },
-    [selectedCityRef],
-  );
-  return { selectedCity, selectedCityRef, updateSelectedCity };
-}
-
 function useCityForecast(api: WeatherApi, units: Units) {
-  const { selectedCity, selectedCityRef, updateSelectedCity } = useSelectedCity();
+  const [selectedCity, setSelectedCity] = useState<CityCandidate | null>(null);
+  const [refreshSeq, setRefreshSeq] = useState<number>(0);
   const { setters, ...forecastState } = useForecastState();
-  const unitsRef = useSyncedRef(units);
   const abort = useAbortController();
 
-  const loadForecastFor = useCallback(
-    async (city: CityCandidate, targetUnits: Units): Promise<void> => {
-      await runForecastRequest(
-        api,
-        city,
-        targetUnits,
-        abort.replace(),
-        abort.releaseIfCurrent,
-        setters,
-      );
-    },
-    [abort, api, setters],
-  );
+  const selectCity = useCallback((city: CityCandidate): void => {
+    setSelectedCity(city);
+  }, []);
 
-  const selectCity = useCallback(
-    async (city: CityCandidate): Promise<void> => {
-      updateSelectedCity(city);
-      await loadForecastFor(city, unitsRef.current);
-    },
-    [loadForecastFor, unitsRef, updateSelectedCity],
-  );
-
-  const refreshForecast = useCallback(async (): Promise<void> => {
-    if (selectedCityRef.current) await loadForecastFor(selectedCityRef.current, unitsRef.current);
-  }, [loadForecastFor, selectedCityRef, unitsRef]);
+  const refreshForecast = useCallback((): void => {
+    setRefreshSeq((prev) => prev + 1);
+  }, []);
 
   const clearSelection = useCallback((): void => {
     abort.clear();
-    updateSelectedCity(null);
+    setSelectedCity(null);
     resetForecastState(setters, 'idle');
-  }, [abort, setters, updateSelectedCity]);
+  }, [abort, setters]);
 
-  useUnitsSync(units, selectedCityRef, loadForecastFor);
+  useEffect(() => {
+    if (!selectedCity) return;
+
+    const controller = abort.replace();
+    void runForecastRequest(api, selectedCity, units, controller, abort.releaseIfCurrent, setters);
+
+    return () => {
+      controller.abort();
+    };
+    // refreshSeq намеренно перезапускает эффект при вызове refreshForecast()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedCity, units, refreshSeq, api, setters, abort]);
+
   return {
     selectedCity,
     ...forecastState,
