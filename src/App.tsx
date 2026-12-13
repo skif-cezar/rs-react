@@ -198,7 +198,7 @@ export interface AppProps {
   showDebugErrorTrigger?: boolean;
 }
 
-export function App({ showDebugErrorTrigger = import.meta.env.DEV }: AppProps) {
+export function App({ showDebugErrorTrigger = true }: AppProps) {
   const state = useAppWeatherState();
 
   return (
