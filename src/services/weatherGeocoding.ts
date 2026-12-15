@@ -1,12 +1,8 @@
-import {
-  fetchJson,
-  isFiniteNumber,
-  isNonEmptyString,
-  isRecord,
-  WeatherApiError,
-} from './weatherHttp';
+import { isFiniteNumber, isNonEmptyString, isRecord } from '../utils/guards';
+import { fetchJson, WeatherApiError, type HttpConfig } from './weatherHttp';
 
 const GEOCODING_URL = 'https://geocoding-api.open-meteo.com/v1/search';
+const DEFAULT_RESULTS_COUNT = 8;
 
 export interface SearchCityParams {
   query: string;
@@ -28,11 +24,6 @@ export interface CityCandidate {
 
 export interface SearchCityResult {
   cities: CityCandidate[];
-}
-
-export interface GeocodingRequestConfig {
-  fetchFn: typeof fetch;
-  timeoutMs: number;
 }
 
 const normalizeCityCandidate = (raw: unknown): CityCandidate | null => {
@@ -64,30 +55,29 @@ const parseCitySearchResponse = (data: unknown): SearchCityResult => {
     throw new WeatherApiError('invalid_response', 'Поле results в ответе геокодера не массив.');
   }
 
-  const cities: CityCandidate[] = [];
-  for (const item of data.results) {
-    const normalized = normalizeCityCandidate(item);
-    if (normalized) cities.push(normalized);
-  }
-  return { cities };
+  return {
+    cities: data.results.flatMap((item: unknown) => {
+      const city = normalizeCityCandidate(item);
+      return city ? [city] : [];
+    }),
+  };
 };
 
 const buildCitySearchUrl = (params: SearchCityParams, trimmedQuery: string): URL => {
   const url = new URL(GEOCODING_URL);
   url.searchParams.set('name', trimmedQuery);
-  url.searchParams.set('count', String(params.count ?? 8));
+  url.searchParams.set('count', String(params.count ?? DEFAULT_RESULTS_COUNT));
   if (params.language) url.searchParams.set('language', params.language);
   return url;
 };
 
 export const searchCityRequest = async (
   params: SearchCityParams,
-  config: GeocodingRequestConfig,
+  config: HttpConfig,
 ): Promise<SearchCityResult> => {
   const trimmed = params.query.trim();
   if (!trimmed) return { cities: [] };
 
   const url = buildCitySearchUrl(params, trimmed);
-  const data = await fetchJson(url.toString(), config.fetchFn, params.signal, config.timeoutMs);
-  return parseCitySearchResponse(data);
+  return parseCitySearchResponse(await fetchJson(url.toString(), config, params.signal));
 };

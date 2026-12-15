@@ -7,7 +7,8 @@ import {
   type FetchWeatherResult,
   type WeatherApi,
 } from '../../services/weatherApi';
-import { getErrorMessage, isAbortError, useAbortController } from './useWeatherSearch.helpers';
+import { getErrorMessage, isAbortError } from '../../utils/errors';
+import { useAbortController } from './useWeatherSearch.helpers';
 import { useCitySearch } from './useWeatherSearch.city';
 import type {
   ForecastLoadStatus,
@@ -26,11 +27,15 @@ interface ForecastSetters {
   setForecastError: Dispatch<SetStateAction<string | null>>;
 }
 
-function resetForecastState(setters: ForecastSetters, status: ForecastLoadStatus = 'idle'): void {
+function resetForecastState(
+  setters: ForecastSetters,
+  status: ForecastLoadStatus = 'idle',
+  error: string | null = null,
+): void {
   setters.setForecast(null);
   setters.setForecastCityId(null);
   setters.setForecastStatus(status);
-  setters.setForecastError(null);
+  setters.setForecastError(error);
 }
 
 async function runForecastRequest(
@@ -55,8 +60,8 @@ async function runForecastRequest(
     setters.setForecastStatus('success');
   } catch (err: unknown) {
     if (isAbortError(err, controller.signal)) return;
-    resetForecastState(setters, 'error');
-    setters.setForecastError(getErrorMessage(err, 'Не удалось загрузить прогноз погоды.'));
+    const message = getErrorMessage(err, 'Не удалось загрузить прогноз погоды.');
+    resetForecastState(setters, 'error', message);
   } finally {
     release(controller);
   }
@@ -117,29 +122,6 @@ function useCityForecast(api: WeatherApi, units: Units) {
   };
 }
 
-function buildWeatherSearchResult(
-  search: ReturnType<typeof useCitySearch>,
-  forecastState: ReturnType<typeof useCityForecast>,
-): UseWeatherSearchResult {
-  return {
-    query: search.query,
-    candidates: search.candidates,
-    searchStatus: search.searchStatus,
-    searchError: search.searchError,
-    selectedCity: forecastState.selectedCity,
-    forecast: forecastState.forecast,
-    forecastCityId: forecastState.forecastCityId,
-    forecastStatus: forecastState.forecastStatus,
-    forecastError: forecastState.forecastError,
-    setQuery: search.setQuery,
-    searchCities: search.searchCities,
-    clearSearch: search.clearSearch,
-    selectCity: forecastState.selectCity,
-    refreshForecast: forecastState.refreshForecast,
-    clearSelection: forecastState.clearSelection,
-  };
-}
-
 export function useWeatherSearch(options: UseWeatherSearchOptions): UseWeatherSearchResult {
   const { units } = options;
   const api = options.api ?? weatherApi;
@@ -147,8 +129,8 @@ export function useWeatherSearch(options: UseWeatherSearchOptions): UseWeatherSe
   const search = useCitySearch(api, minQueryLength);
   const forecastState = useCityForecast(api, units);
 
-  const { abortSearch } = search;
-  const { abortForecast } = forecastState;
+  const { abortSearch, ...searchApi } = search;
+  const { abortForecast, ...forecastApi } = forecastState;
   useEffect(
     () => () => {
       abortSearch();
@@ -157,5 +139,5 @@ export function useWeatherSearch(options: UseWeatherSearchOptions): UseWeatherSe
     [abortSearch, abortForecast],
   );
 
-  return buildWeatherSearchResult(search, forecastState);
+  return { ...searchApi, ...forecastApi };
 }

@@ -1,17 +1,11 @@
-import type { Units } from '../../types/weather';
+import type { Status, Units } from '../../types/weather';
 import type { CityCandidate, FetchWeatherResult, WeatherApi } from '../../services/weatherApi';
 
-export type WeatherSearchStatus = 'idle' | 'loading' | 'success' | 'error';
-export type ForecastLoadStatus = 'idle' | 'loading' | 'success' | 'error';
+export type WeatherSearchStatus = Status;
+export type ForecastLoadStatus = Status;
 
 export interface CitySearchTrigger {
   query: string;
-  requestId: number;
-}
-
-export interface ForecastTrigger {
-  city: CityCandidate | null;
-  units: Units;
   requestId: number;
 }
 

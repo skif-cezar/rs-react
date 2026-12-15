@@ -6,93 +6,54 @@ export interface AddLocationPayload {
   latitude: number;
   longitude: number;
   units: Units;
-  weather?: WeatherSummary;
-}
-
-export interface RefreshLocationSuccessPayload {
-  id: string;
-  weather: WeatherSummary;
-}
-
-export interface RefreshLocationErrorPayload {
-  id: string;
-  error: string;
+  weather?: WeatherSummary | undefined;
 }
 
 export type SavedLocationsAction =
   | { type: 'location/added'; payload: AddLocationPayload }
   | { type: 'location/removed'; payload: { id: string } }
   | { type: 'location/refreshStarted'; payload: { id: string } }
-  | { type: 'location/refreshSucceeded'; payload: RefreshLocationSuccessPayload }
-  | { type: 'location/refreshFailed'; payload: RefreshLocationErrorPayload };
+  | { type: 'location/refreshSucceeded'; payload: { id: string; weather: WeatherSummary } }
+  | { type: 'location/refreshFailed'; payload: { id: string; error: string } };
 
-function cloneWeatherSummary(weather: WeatherSummary): WeatherSummary {
-  return { tempC: weather.tempC, code: weather.code, fetchedAt: weather.fetchedAt };
-}
+const createLocation = ({ weather, ...place }: AddLocationPayload): SavedLocation => ({
+  ...place,
+  status: 'idle',
+  ...(weather && { weather: { ...weather } }),
+});
 
-function createInitialLocation(payload: AddLocationPayload): SavedLocation {
-  const location: SavedLocation = {
-    id: payload.id,
-    name: payload.name,
-    latitude: payload.latitude,
-    longitude: payload.longitude,
-    units: payload.units,
-    status: 'idle',
-  };
+const withoutError = ({ error: _error, ...rest }: SavedLocation): SavedLocation => rest;
 
-  if (payload.weather) {
-    location.weather = cloneWeatherSummary(payload.weather);
-  }
-
-  return location;
-}
-
-function clearLocationError(location: SavedLocation): SavedLocation {
-  const updated: SavedLocation = { ...location };
-  delete updated.error;
-  return updated;
-}
-
-function updateLocationById(
+const updateById = (
   items: readonly SavedLocation[],
   id: string,
-  updater: (location: SavedLocation) => SavedLocation,
-): SavedLocation[] {
-  let changed = false;
-  const next = items.map((item) => {
-    if (item.id !== id) return item;
-    changed = true;
-    return updater(item);
-  });
-  return changed ? next : [...items];
-}
+  update: (location: SavedLocation) => SavedLocation,
+): SavedLocation[] => items.map((item) => (item.id === id ? update(item) : item));
 
-function applyLocationAction(
+export function savedLocationsReducer(
   state: readonly SavedLocation[],
   action: SavedLocationsAction,
 ): SavedLocation[] {
   switch (action.type) {
-    case 'location/added': {
-      if (state.some((item) => item.id === action.payload.id)) return [...state];
-      return [...state, createInitialLocation(action.payload)];
-    }
+    case 'location/added':
+      return state.some((item) => item.id === action.payload.id)
+        ? [...state]
+        : [...state, createLocation(action.payload)];
     case 'location/removed':
       return state.filter((item) => item.id !== action.payload.id);
     case 'location/refreshStarted':
-      return updateLocationById(state, action.payload.id, (item) => ({
-        ...clearLocationError(item),
+      return updateById(state, action.payload.id, (item) => ({
+        ...withoutError(item),
         status: 'loading',
       }));
-    case 'location/refreshSucceeded': {
-      const nextWeather = cloneWeatherSummary(action.payload.weather);
-      return updateLocationById(state, action.payload.id, (item) => ({
-        ...clearLocationError(item),
+    case 'location/refreshSucceeded':
+      return updateById(state, action.payload.id, (item) => ({
+        ...withoutError(item),
         status: 'success',
-        weather: nextWeather,
+        weather: { ...action.payload.weather },
       }));
-    }
     case 'location/refreshFailed':
-      return updateLocationById(state, action.payload.id, (item) => ({
+      return updateById(state, action.payload.id, (item) => ({
         ...item,
         status: 'error',
         error: action.payload.error,
@@ -100,11 +61,4 @@ function applyLocationAction(
     default:
       return [...state];
   }
-}
-
-export function savedLocationsReducer(
-  state: readonly SavedLocation[],
-  action: SavedLocationsAction,
-): SavedLocation[] {
-  return applyLocationAction(state, action);
 }

@@ -1,13 +1,10 @@
 import type { Units } from '../types/weather';
-import {
-  fetchJson,
-  isFiniteNumber,
-  isRecord,
-  toNullableFiniteNumber,
-  WeatherApiError,
-} from './weatherHttp';
+import { isFiniteNumber, isRecord, toNullableFiniteNumber } from '../utils/guards';
+import { fetchJson, WeatherApiError, type HttpConfig } from './weatherHttp';
 
 const FORECAST_URL = 'https://api.open-meteo.com/v1/forecast';
+/** Длина префикса «YYYY-MM-DDTHH» в ISO-времени open-meteo. */
+const HOUR_PREFIX_LENGTH = 13;
 
 export interface FetchWeatherParams {
   latitude: number;
@@ -48,10 +45,8 @@ export interface FetchWeatherResult {
   daily: DailyForecastItem[];
 }
 
-export interface ForecastRequestConfig {
-  fetchFn: typeof fetch;
+export interface ForecastRequestConfig extends HttpConfig {
   now: () => number;
-  timeoutMs: number;
 }
 
 const resolveUnits = (units: Units): WeatherUnits =>
@@ -59,28 +54,25 @@ const resolveUnits = (units: Units): WeatherUnits =>
     ? { units: 'imperial', temperatureUnit: '°F', windSpeedUnit: 'mph' }
     : { units: 'metric', temperatureUnit: '°C', windSpeedUnit: 'km/h' };
 
+/** Индекс часа текущего времени в hourly.time: точное совпадение, затем по часу, иначе 0. */
+const findHourIndex = (times: unknown[], currentTime: string): number => {
+  const exactIndex = times.indexOf(currentTime);
+  if (exactIndex >= 0) return exactIndex;
+
+  const hourPrefix = currentTime.slice(0, HOUR_PREFIX_LENGTH);
+  const prefixIndex = times.findIndex((t) => typeof t === 'string' && t.startsWith(hourPrefix));
+  return Math.max(prefixIndex, 0);
+};
+
 const pickCurrentPrecipitationProbability = (
   hourlyRaw: unknown,
   currentTimeRaw: unknown,
 ): number | null => {
   if (!isRecord(hourlyRaw) || !Array.isArray(hourlyRaw.precipitation_probability)) return null;
 
-  const probs = hourlyRaw.precipitation_probability;
-  let targetIndex = 0;
-
-  if (typeof currentTimeRaw === 'string' && Array.isArray(hourlyRaw.time)) {
-    const exactIndex = hourlyRaw.time.indexOf(currentTimeRaw);
-    if (exactIndex >= 0) {
-      targetIndex = exactIndex;
-    } else {
-      const prefixIndex = hourlyRaw.time.findIndex(
-        (t) => typeof t === 'string' && t.startsWith(currentTimeRaw.slice(0, 13)),
-      );
-      if (prefixIndex >= 0) targetIndex = prefixIndex;
-    }
-  }
-
-  return toNullableFiniteNumber(probs[targetIndex]);
+  const hasTimeline = typeof currentTimeRaw === 'string' && Array.isArray(hourlyRaw.time);
+  const index = hasTimeline ? findHourIndex(hourlyRaw.time as unknown[], currentTimeRaw) : 0;
+  return toNullableFiniteNumber(hourlyRaw.precipitation_probability[index]);
 };
 
 const mapCurrentWeather = (payload: Record<string, unknown>, fetchedAt: number): CurrentWeather => {
@@ -143,10 +135,10 @@ const mapDailyForecast = (payload: Record<string, unknown>): DailyForecastItem[]
   const items: DailyForecastItem[] = [];
 
   for (let i = 0; i < count; i += 1) {
-    const date = time[i];
-    const code = weather_code[i];
-    const tempMin = temperature_2m_min[i];
-    const tempMax = temperature_2m_max[i];
+    const date: unknown = time[i];
+    const code: unknown = weather_code[i];
+    const tempMin: unknown = temperature_2m_min[i];
+    const tempMax: unknown = temperature_2m_max[i];
     if (
       typeof date === 'string' &&
       date.length > 0 &&
@@ -161,12 +153,12 @@ const mapDailyForecast = (payload: Record<string, unknown>): DailyForecastItem[]
   return items;
 };
 
-const buildForecastUrl = (params: FetchWeatherParams): URL => {
-  const isImperial = params.units === 'imperial';
+const buildForecastUrl = ({ latitude, longitude, units }: FetchWeatherParams): URL => {
+  const isImperial = units === 'imperial';
   const url = new URL(FORECAST_URL);
 
-  url.searchParams.set('latitude', String(params.latitude));
-  url.searchParams.set('longitude', String(params.longitude));
+  url.searchParams.set('latitude', String(latitude));
+  url.searchParams.set('longitude', String(longitude));
   url.searchParams.set('timezone', 'auto');
   url.searchParams.set('temperature_unit', isImperial ? 'fahrenheit' : 'celsius');
   url.searchParams.set('wind_speed_unit', isImperial ? 'mph' : 'kmh');
@@ -183,16 +175,14 @@ export const fetchWeatherByCoordsRequest = async (
   params: FetchWeatherParams,
   config: ForecastRequestConfig,
 ): Promise<FetchWeatherResult> => {
-  const unitsMeta = resolveUnits(params.units);
-  const url = buildForecastUrl(params);
-  const data = await fetchJson(url.toString(), config.fetchFn, params.signal, config.timeoutMs);
+  const data = await fetchJson(buildForecastUrl(params).toString(), config, params.signal);
 
   if (!isRecord(data)) {
     throw new WeatherApiError('invalid_response', 'Некорректный ответ прогноза погоды.');
   }
 
   return {
-    units: unitsMeta,
+    units: resolveUnits(params.units),
     current: mapCurrentWeather(data, config.now()),
     daily: mapDailyForecast(data),
   };

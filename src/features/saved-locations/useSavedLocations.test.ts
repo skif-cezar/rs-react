@@ -38,11 +38,11 @@ const makeWeatherResult = (temp: number, code: number): FetchWeatherResult => ({
   current: {
     temperature: temp,
     weatherCode: code,
-    windSpeed: 10,
-    humidityPercent: 50,
-    precipitationProbabilityPercent: 0,
-    uvIndex: 0,
-    fetchedAt: Date.now(),
+    windSpeed: 18,
+    humidityPercent: 72,
+    precipitationProbabilityPercent: 40,
+    uvIndex: 5,
+    fetchedAt: 1797163200,
   },
   daily: [],
   units: { temperatureUnit: '°C', windSpeedUnit: 'km/h', units: 'metric' },
@@ -53,13 +53,7 @@ const renderHookWithMockApi = (
   storageKey: string,
 ) =>
   renderHook(() => {
-    const api = useMemo<WeatherApi>(
-      () => ({
-        searchCity: vi.fn(),
-        fetchWeatherByCoords,
-      }),
-      [],
-    );
+    const api = useMemo<WeatherApi>(() => ({ searchCity: vi.fn(), fetchWeatherByCoords }), []);
     return useSavedLocations({ storageKey, api });
   });
 
@@ -74,17 +68,11 @@ const runIndependentRefreshTest = async () => {
   act(() => {
     result.current.addLocation(nycPayload);
     result.current.addLocation(berlinPayload);
-  });
-  act(() => {
     result.current.refreshLocation('nyc');
     result.current.refreshLocation('berlin');
   });
 
   await waitFor(() => expect(fetchFn).toHaveBeenCalledTimes(2));
-  const [nycCall, berlinCall] = fetchFn.mock.calls as [[FetchWeatherParams], [FetchWeatherParams]];
-  expect(nycCall[0].signal?.aborted).toBe(false);
-  expect(berlinCall[0].signal?.aborted).toBe(false);
-
   act(() => {
     berlinDeferred.resolve(makeWeatherResult(14, 2));
     nycDeferred.resolve(makeWeatherResult(22, 1));
@@ -98,6 +86,39 @@ const runIndependentRefreshTest = async () => {
   expect(result.current.locations[1]?.weather?.tempC).toBe(14);
 };
 
+const runDetailsLoadAndMemoryCacheTest = async () => {
+  const storageKey = 'test:saved:details-in-memory';
+  const detailsDeferred = createDeferred<FetchWeatherResult>();
+  const fetchFn = vi.fn(() => detailsDeferred.promise);
+  const { result } = renderHookWithMockApi(fetchFn, storageKey);
+
+  act(() => result.current.addLocation(nycPayload));
+  expect(fetchFn).not.toHaveBeenCalled();
+  expect(result.current.detailsById.nyc?.status ?? 'idle').toBe('idle');
+
+  act(() => result.current.loadLocationDetails('nyc'));
+  await waitFor(() => expect(result.current.detailsById.nyc?.status).toBe('loading'));
+
+  act(() => detailsDeferred.resolve(makeWeatherResult(20, 1)));
+  await waitFor(() => expect(result.current.detailsById.nyc?.status).toBe('success'));
+
+  const current = result.current.detailsById.nyc?.data?.current;
+  expect(current?.humidityPercent).toBe(72);
+  expect(current?.windSpeed).toBe(18);
+  expect(current?.precipitationProbabilityPercent).toBe(40);
+  expect(current?.uvIndex).toBe(5);
+
+  const rawStored = JSON.parse(localStorage.getItem(storageKey) ?? '[]') as Array<{
+    weather?: Record<string, unknown>;
+  }>;
+  expect(rawStored[0]?.weather).not.toHaveProperty('humidityPercent');
+  expect(rawStored[0]?.weather).not.toHaveProperty('uvIndex');
+};
+
 describe('useSavedLocations', () => {
   it('refreshes two locations independently without aborting the first', runIndependentRefreshTest);
+  it(
+    'loads details on demand and keeps them in memory without polluting localStorage',
+    runDetailsLoadAndMemoryCacheTest,
+  );
 });

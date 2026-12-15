@@ -1,16 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef } from 'react';
 import type { MutableRefObject } from 'react';
-import { WeatherApiError } from '../../services/weatherApi';
-
-export function getErrorMessage(err: unknown, fallback: string): string {
-  if (err instanceof WeatherApiError) return err.message;
-  if (err instanceof Error && err.message.trim().length > 0) return err.message;
-  return fallback;
-}
-
-export function isAbortError(err: unknown, signal: AbortSignal): boolean {
-  return signal.aborted || (err instanceof WeatherApiError && err.code === 'aborted');
-}
 
 export function useSyncedRef<T>(value: T): MutableRefObject<T> {
   const ref = useRef<T>(value);
@@ -20,6 +9,7 @@ export function useSyncedRef<T>(value: T): MutableRefObject<T> {
   return ref;
 }
 
+/** Хранит текущий AbortController: replace() отменяет предыдущий запрос и создаёт новый. */
 export function useAbortController() {
   const controllerRef = useRef<AbortController | null>(null);
   const replace = useCallback((): AbortController => {

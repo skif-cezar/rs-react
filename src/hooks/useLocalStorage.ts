@@ -35,16 +35,17 @@ interface StorageSnapshot<T> {
   notice: StorageNotice | null;
 }
 
-const createEmptyMeta = (): StorageMeta => {
-  return {
-    skippedCount: 0,
-    corruptedRoot: false,
-    storageReadError: false,
-    storageWriteError: false,
-  };
-};
+type CloneFallback<T> = (items: readonly T[]) => T[];
 
-export const buildStorageNotice = (meta: StorageMeta): StorageNotice | null => {
+const createEmptyMeta = (): StorageMeta => ({
+  skippedCount: 0,
+  corruptedRoot: false,
+  storageReadError: false,
+  storageWriteError: false,
+});
+
+/** Приоритет уведомлений: запись > чтение > повреждение > частичный пропуск. */
+const buildStorageNotice = (meta: StorageMeta): StorageNotice | null => {
   if (meta.storageWriteError) {
     return {
       code: 'write_error',
@@ -76,122 +77,100 @@ export const buildStorageNotice = (meta: StorageMeta): StorageNotice | null => {
   return null;
 };
 
-export const makeSnapshot = <T>(
+const makeSnapshot = <T>(
   key: string,
   value: T[],
   meta: StorageMeta,
   notice: StorageNotice | null,
-): StorageSnapshot<T> => {
-  return { key, value, meta, notice };
+): StorageSnapshot<T> => ({ key, value, meta, notice });
+
+/** localStorage может отсутствовать (SSR) или бросать SecurityError при обращении. */
+const getStorage = (): Storage | null => {
+  try {
+    return typeof window === 'undefined' ? null : (window.localStorage ?? null);
+  } catch {
+    return null;
+  }
 };
 
-const readRawValue = (key: string): { ok: true; raw: string | null } | { ok: false } => {
+type RawReadResult = { ok: true; raw: string | null } | { ok: false };
+
+const readRawValue = (key: string): RawReadResult => {
   try {
-    if (typeof window === 'undefined' || !window.localStorage) {
-      return { ok: false };
-    }
-    return { ok: true, raw: window.localStorage.getItem(key) };
+    const storage = getStorage();
+    return storage ? { ok: true, raw: storage.getItem(key) } : { ok: false };
   } catch {
     return { ok: false };
   }
 };
 
-export const readFromStorage = <T>(
-  key: string,
-  fallback: readonly T[],
-  parse: ValueParser<T>,
-  cloneFallback: (items: readonly T[]) => T[],
-): StorageSnapshot<T> => {
-  const meta = createEmptyMeta();
-  const readResult = readRawValue(key);
-
-  if (!readResult.ok) {
-    const nextMeta: StorageMeta = { ...meta, storageReadError: true };
-    return makeSnapshot(key, cloneFallback(fallback), nextMeta, buildStorageNotice(nextMeta));
-  }
-
-  if (readResult.raw === null) {
-    return makeSnapshot(key, cloneFallback(fallback), meta, null);
-  }
-
-  const parsed = parse(readResult.raw, fallback);
-  const nextMeta: StorageMeta = {
-    ...meta,
-    skippedCount: parsed.skippedCount,
-    corruptedRoot: parsed.corruptedRoot,
-  };
-  return makeSnapshot(key, parsed.value, nextMeta, buildStorageNotice(nextMeta));
-};
-
 const writeToStorage = <T>(key: string, value: readonly T[]): boolean => {
   try {
-    if (typeof window === 'undefined' || !window.localStorage) {
-      return false;
-    }
-    window.localStorage.setItem(key, JSON.stringify(value));
+    const storage = getStorage();
+    if (!storage) return false;
+    storage.setItem(key, JSON.stringify(value));
     return true;
   } catch {
     return false;
   }
 };
 
-const applyWriteOutcome = <T>(
-  prev: StorageSnapshot<T>,
-  key: string,
-  nextValue: T[],
-  wroteOk: boolean,
-): StorageSnapshot<T> => {
-  const nextMeta: StorageMeta = { ...prev.meta, storageWriteError: !wroteOk };
-  const nextNotice = wroteOk
-    ? prev.notice?.code === 'write_error'
-      ? null
-      : prev.notice
-    : buildStorageNotice(nextMeta);
-
-  return { ...prev, key, value: nextValue, meta: nextMeta, notice: nextNotice };
-};
-
-const resolveActiveSnapshot = <T>(
-  state: StorageSnapshot<T>,
+const readFromStorage = <T>(
   key: string,
   fallback: readonly T[],
-  cloneFallback: (items: readonly T[]) => T[],
-): { value: T[]; meta: StorageMeta; notice: StorageNotice | null } => {
-  if (state.key === key) {
-    return { value: state.value, meta: state.meta, notice: state.notice };
+  parse: ValueParser<T>,
+  cloneFallback: CloneFallback<T>,
+): StorageSnapshot<T> => {
+  const readResult = readRawValue(key);
+
+  if (!readResult.ok) {
+    const meta: StorageMeta = { ...createEmptyMeta(), storageReadError: true };
+    return makeSnapshot(key, cloneFallback(fallback), meta, buildStorageNotice(meta));
   }
-  return { value: cloneFallback(fallback), meta: createEmptyMeta(), notice: null };
+  if (readResult.raw === null) {
+    return makeSnapshot(key, cloneFallback(fallback), createEmptyMeta(), null);
+  }
+
+  const { value, skippedCount, corruptedRoot } = parse(readResult.raw, fallback);
+  const meta: StorageMeta = { ...createEmptyMeta(), skippedCount, corruptedRoot };
+  return makeSnapshot(key, value, meta, buildStorageNotice(meta));
 };
 
-const commitSnapshotUpdate = <T>(
+/** Применяет результат записи: ошибка записи показывается, успешная запись снимает её. */
+const commitWrite = <T>(
   prev: StorageSnapshot<T>,
   key: string,
   nextValue: T[],
   wroteOk: boolean,
 ): StorageSnapshot<T> => {
   const base = prev.key === key ? prev : makeSnapshot(key, nextValue, createEmptyMeta(), null);
-  return applyWriteOutcome(base, key, nextValue, wroteOk);
+  const meta: StorageMeta = { ...base.meta, storageWriteError: !wroteOk };
+
+  let notice = base.notice;
+  if (!wroteOk) notice = buildStorageNotice(meta);
+  else if (notice?.code === 'write_error') notice = null;
+
+  return { ...base, value: nextValue, meta, notice };
 };
 
 export const useLocalStorage = <T>(
   key: string,
   fallback: readonly T[],
   parse: ValueParser<T>,
-  cloneFallback: (items: readonly T[]) => T[] = (items) => [...items],
+  cloneFallback: CloneFallback<T> = (items) => [...items],
 ): UseLocalStorageResult<T> => {
-  const fallbackRef = useRef<readonly T[]>(fallback);
-  const parseRef = useRef<ValueParser<T>>(parse);
-  const cloneFallbackRef = useRef<(items: readonly T[]) => T[]>(cloneFallback);
+  const latestArgsRef = useRef({ fallback, parse, cloneFallback });
   const [state, setState] = useState<StorageSnapshot<T>>(() =>
     makeSnapshot(key, cloneFallback(fallback), createEmptyMeta(), null),
   );
-  const active = resolveActiveSnapshot(state, key, fallback, cloneFallback);
+
+  // При смене ключа до чтения из хранилища показываем значения по умолчанию.
+  const active: StorageSnapshot<T> =
+    state.key === key ? state : makeSnapshot(key, cloneFallback(fallback), createEmptyMeta(), null);
   const latestValueRef = useRef<T[]>(active.value);
 
   useEffect(() => {
-    fallbackRef.current = fallback;
-    parseRef.current = parse;
-    cloneFallbackRef.current = cloneFallback;
+    latestArgsRef.current = { fallback, parse, cloneFallback };
   }, [fallback, parse, cloneFallback]);
 
   useEffect(() => {
@@ -199,7 +178,8 @@ export const useLocalStorage = <T>(
   }, [active.value]);
 
   useEffect(() => {
-    setState(readFromStorage(key, fallbackRef.current, parseRef.current, cloneFallbackRef.current));
+    const args = latestArgsRef.current;
+    setState(readFromStorage(key, args.fallback, args.parse, args.cloneFallback));
   }, [key]);
 
   const setValue = useCallback(
@@ -207,7 +187,7 @@ export const useLocalStorage = <T>(
       const nextValue = typeof action === 'function' ? action(latestValueRef.current) : action;
       latestValueRef.current = nextValue;
       const wroteOk = writeToStorage(key, nextValue);
-      setState((prev) => commitSnapshotUpdate(prev, key, nextValue, wroteOk));
+      setState((prev) => commitWrite(prev, key, nextValue, wroteOk));
     },
     [key],
   );

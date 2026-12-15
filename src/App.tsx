@@ -8,114 +8,52 @@ import { WeeklyForecast } from './components/WeeklyForecast';
 import { toWeatherSummary } from './features/saved-locations/toWeatherSummary';
 import { useSavedLocations } from './features/saved-locations/useSavedLocations';
 import { useWeatherSearch } from './features/weather-search/useWeatherSearch';
-import type { ForecastLoadStatus } from './features/weather-search/useWeatherSearch.types';
-import type { FetchWeatherResult } from './services/weatherForecast';
+import type { UseWeatherSearchResult } from './features/weather-search/useWeatherSearch.types';
 import type { SavedLocation, Units } from './types/weather';
 
-interface ForecastSectionsProps {
-  units: Units;
-  cityName: string | null;
-  admin1?: string | null;
-  country?: string | null;
-  forecast: FetchWeatherResult | null;
-  status: ForecastLoadStatus;
-  error: string | null;
-  onRefresh: () => void;
-  shouldThrow?: boolean;
-}
+type WeatherState = UseWeatherSearchResult;
+type SavedLocationsState = ReturnType<typeof useSavedLocations>;
 
-const ForecastSections = ({
-  units,
-  cityName,
-  admin1,
-  country,
-  forecast,
-  status,
-  error,
-  onRefresh,
-  shouldThrow = false,
-}: ForecastSectionsProps) => {
-  if (shouldThrow) {
-    throw new Error('Тестовая ошибка рендеринга прогноза');
-  }
+const DEFAULT_TEMPERATURE_UNITS = { metric: '°C', imperial: '°F' } as const;
+const DEFAULT_WIND_UNITS = { metric: 'km/h', imperial: 'mph' } as const;
 
-  const tempUnit = forecast?.units.temperatureUnit ?? (units === 'metric' ? '°C' : '°F');
-  const windUnit = forecast?.units.windSpeedUnit ?? (units === 'metric' ? 'km/h' : 'mph');
+/** Отладочный компонент: бросает ошибку при рендере, чтобы проверить ErrorBoundary. */
+const ForecastRenderError = ({ shouldThrow }: { shouldThrow: boolean }) => {
+  if (shouldThrow) throw new Error('Тестовая ошибка рендеринга прогноза');
+  return null;
+};
+
+const ForecastSections = ({ weather, units }: { weather: WeatherState; units: Units }) => {
+  const { selectedCity, forecast, forecastStatus, forecastError, refreshForecast } = weather;
+  const cityName = selectedCity?.name ?? null;
 
   return (
     <>
       <CurrentWeather
         cityName={cityName}
-        admin1={admin1}
-        country={country}
+        admin1={selectedCity?.admin1}
+        country={selectedCity?.country}
         current={forecast?.current}
-        temperatureUnit={tempUnit}
-        windSpeedUnit={windUnit}
-        status={status}
-        error={error}
+        temperatureUnit={forecast?.units.temperatureUnit ?? DEFAULT_TEMPERATURE_UNITS[units]}
+        windSpeedUnit={forecast?.units.windSpeedUnit ?? DEFAULT_WIND_UNITS[units]}
+        status={forecastStatus}
+        error={forecastError}
       />
       <WeeklyForecast
         cityName={cityName}
         forecast={forecast}
-        status={status}
-        error={error}
-        onRefresh={onRefresh}
+        status={forecastStatus}
+        error={forecastError}
+        onRefresh={refreshForecast}
       />
     </>
   );
 };
 
-function useAppWeatherState() {
-  const [units, setUnits] = useState<Units>('metric');
-  const [triggerForecastError, setTriggerForecastError] = useState(false);
-  const weather = useWeatherSearch({ units });
-  const savedLocations = useSavedLocations();
-
-  const selectedCityId = weather.selectedCity ? String(weather.selectedCity.id) : null;
-  const isCurrentCitySaved =
-    selectedCityId !== null && savedLocations.locations.some((loc) => loc.id === selectedCityId);
-
-  const handleSaveSelectedCity = () => {
-    const city = weather.selectedCity;
-    if (!city) return;
-    const weatherSummary = weather.forecast ? toWeatherSummary(weather.forecast) : undefined;
-    savedLocations.addLocation({
-      id: String(city.id),
-      name: city.name,
-      latitude: city.latitude,
-      longitude: city.longitude,
-      units,
-      ...(weatherSummary ? { weather: weatherSummary } : {}),
-    });
-  };
-
-  const handleSelectSavedLocation = (location: SavedLocation) => {
-    setUnits(location.units);
-    weather.selectCity({
-      id: Number(location.id),
-      name: location.name,
-      latitude: location.latitude,
-      longitude: location.longitude,
-    });
-  };
-
-  return {
-    units,
-    setUnits,
-    triggerForecastError,
-    setTriggerForecastError,
-    weather,
-    savedLocations,
-    isCurrentCitySaved,
-    handleSaveSelectedCity,
-    handleSelectSavedLocation,
-  };
-}
-
 interface WeatherSearchSectionProps {
   units: Units;
   onUnitsChange: (units: Units) => void;
-  weather: ReturnType<typeof useWeatherSearch>;
+  weather: WeatherState;
   isCurrentCitySaved: boolean;
   onSaveCity: () => void;
 }
@@ -144,7 +82,7 @@ const WeatherSearchSection = ({
       candidates={weather.candidates}
       onSelect={weather.selectCity}
       status={weather.searchStatus}
-      selectedCityId={weather.selectedCity?.id ?? null}
+      selectedCityId={weather.selectedCity?.id}
     />
     {weather.selectedCity && (
       <div>
@@ -156,42 +94,62 @@ const WeatherSearchSection = ({
   </>
 );
 
-const WeatherContentSections = ({ state }: { state: ReturnType<typeof useAppWeatherState> }) => {
-  const { weather, savedLocations } = state;
+interface SavedLocationsSectionProps {
+  saved: SavedLocationsState;
+  onSelect: (location: SavedLocation) => void;
+}
 
-  return (
-    <>
-      <ErrorBoundary
-        fallbackTitle="Не удалось отобразить прогноз погоды"
-        onReset={() => {
-          state.setTriggerForecastError(false);
-          weather.refreshForecast();
-        }}
-      >
-        <ForecastSections
-          units={state.units}
-          cityName={weather.selectedCity?.name ?? null}
-          admin1={weather.selectedCity?.admin1}
-          country={weather.selectedCity?.country}
-          forecast={weather.forecast}
-          status={weather.forecastStatus}
-          error={weather.forecastError}
-          onRefresh={weather.refreshForecast}
-          shouldThrow={state.triggerForecastError}
-        />
-      </ErrorBoundary>
-      <ErrorBoundary fallbackTitle="Не удалось отобразить сохранённые локации">
-        <SavedLocations
-          locations={savedLocations.locations}
-          notice={savedLocations.notice}
-          onClearNotice={savedLocations.clearNotice}
-          onSelect={state.handleSelectSavedLocation}
-          onRefresh={savedLocations.refreshLocation}
-          onRemove={savedLocations.removeLocation}
-        />
-      </ErrorBoundary>
-    </>
-  );
+const SavedLocationsSection = ({ saved, onSelect }: SavedLocationsSectionProps) => (
+  <ErrorBoundary fallbackTitle="Не удалось отобразить сохранённые локации">
+    <SavedLocations
+      locations={saved.locations}
+      detailsById={saved.detailsById}
+      notice={saved.notice}
+      onClearNotice={saved.clearNotice}
+      onLoadDetails={saved.loadLocationDetails}
+      onSelect={onSelect}
+      onRefresh={saved.refreshLocation}
+      onRemove={saved.removeLocation}
+    />
+  </ErrorBoundary>
+);
+
+interface CityActionsParams {
+  weather: WeatherState;
+  saved: SavedLocationsState;
+  units: Units;
+  onUnitsChange: (units: Units) => void;
+}
+
+/** Сохранение выбранного города и переход к уже сохранённой локации. */
+const useCityActions = ({ weather, saved, units, onUnitsChange }: CityActionsParams) => {
+  const { selectedCity, forecast } = weather;
+  const isCurrentCitySaved =
+    selectedCity !== null && saved.locations.some((loc) => loc.id === String(selectedCity.id));
+
+  const saveSelectedCity = () => {
+    if (!selectedCity) return;
+    saved.addLocation({
+      id: String(selectedCity.id),
+      name: selectedCity.name,
+      latitude: selectedCity.latitude,
+      longitude: selectedCity.longitude,
+      units,
+      weather: forecast ? toWeatherSummary(forecast) : undefined,
+    });
+  };
+
+  const selectSavedLocation = (location: SavedLocation) => {
+    onUnitsChange(location.units);
+    weather.selectCity({
+      id: Number(location.id),
+      name: location.name,
+      latitude: location.latitude,
+      longitude: location.longitude,
+    });
+  };
+
+  return { isCurrentCitySaved, saveSelectedCity, selectSavedLocation };
 };
 
 export interface AppProps {
@@ -199,26 +157,42 @@ export interface AppProps {
 }
 
 export function App({ showDebugErrorTrigger = true }: AppProps) {
-  const state = useAppWeatherState();
+  const [units, setUnits] = useState<Units>('metric');
+  const [shouldThrowForecastError, setShouldThrowForecastError] = useState(false);
+  const weather = useWeatherSearch({ units });
+  const saved = useSavedLocations();
+  const cityActions = useCityActions({ weather, saved, units, onUnitsChange: setUnits });
+
+  const handleResetForecast = () => {
+    setShouldThrowForecastError(false);
+    weather.refreshForecast();
+  };
 
   return (
     <main>
       <h1>Прогноз погоды</h1>
       <WeatherSearchSection
-        units={state.units}
-        onUnitsChange={state.setUnits}
-        weather={state.weather}
-        isCurrentCitySaved={state.isCurrentCitySaved}
-        onSaveCity={state.handleSaveSelectedCity}
+        units={units}
+        onUnitsChange={setUnits}
+        weather={weather}
+        isCurrentCitySaved={cityActions.isCurrentCitySaved}
+        onSaveCity={cityActions.saveSelectedCity}
       />
       {showDebugErrorTrigger && (
         <div>
-          <button type="button" onClick={() => state.setTriggerForecastError(true)}>
+          <button type="button" onClick={() => setShouldThrowForecastError(true)}>
             Вызвать ошибку прогноза
           </button>
         </div>
       )}
-      <WeatherContentSections state={state} />
+      <ErrorBoundary
+        fallbackTitle="Не удалось отобразить прогноз погоды"
+        onReset={handleResetForecast}
+      >
+        <ForecastRenderError shouldThrow={shouldThrowForecastError} />
+        <ForecastSections weather={weather} units={units} />
+      </ErrorBoundary>
+      <SavedLocationsSection saved={saved} onSelect={cityActions.selectSavedLocation} />
     </main>
   );
 }

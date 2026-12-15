@@ -1,85 +1,55 @@
-import type { ForecastLoadStatus } from '../features/weather-search/useWeatherSearch';
-import type { FetchWeatherResult } from '../services/weatherApi';
+import type { ForecastLoadStatus } from '../features/weather-search/useWeatherSearch.types';
+import type { DailyForecastItem, FetchWeatherResult } from '../services/weatherApi';
+import { formatNullableMetric, getWeatherConditionMeta } from '../utils/weatherDisplay';
+
+type RefreshHandler = () => void | Promise<void>;
 
 export interface WeeklyForecastProps {
   cityName: string | null;
   forecast: FetchWeatherResult | null;
   status: ForecastLoadStatus;
   error?: string | null;
-  onRefresh?: () => void | Promise<void>;
+  onRefresh?: RefreshHandler | undefined;
 }
 
-type DailyForecastEntry = FetchWeatherResult['daily'][number];
+const ISO_DATE_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/u;
 
-interface WeatherConditionMeta {
-  icon: string;
-  label: string;
-}
+/** «YYYY-MM-DD» читается как локальная дата, иначе из-за часового пояса день может сдвинуться. */
+const parseCalendarDate = (dateStr: string): Date | null => {
+  const match = ISO_DATE_PATTERN.exec(dateStr);
+  if (match) return new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
 
-function getWeatherConditionMeta(weatherCode: number): WeatherConditionMeta {
-  if (weatherCode === 0) return { icon: '☀️', label: 'Ясно' };
-  if (weatherCode === 1) return { icon: '🌤️', label: 'Преимущественно ясно' };
-  if (weatherCode === 2) return { icon: '⛅', label: 'Переменная облачность' };
-  if (weatherCode === 3) return { icon: '☁️', label: 'Пасмурно' };
-  if (weatherCode === 45 || weatherCode === 48) return { icon: '🌫️', label: 'Туман' };
-  if ([51, 53, 55, 56, 57].includes(weatherCode)) return { icon: '🌦️', label: 'Морось' };
-  if ([61, 63, 65, 66, 67, 80, 81, 82].includes(weatherCode)) return { icon: '🌧️', label: 'Дождь' };
-  if ([71, 73, 75, 77, 85, 86].includes(weatherCode)) return { icon: '❄️', label: 'Снег' };
-  if (weatherCode >= 95) return { icon: '⛈️', label: 'Гроза' };
-  return { icon: '🌡️', label: `Погода (код ${weatherCode})` };
-}
-
-function formatNullableMetric(value: number | null | undefined, suffix = ''): string {
-  return typeof value === 'number' && !Number.isNaN(value) ? `${value}${suffix}` : '—';
-}
-
-function parseCalendarDate(dateStr: string): Date | null {
-  const isoDateOnly = /^(\d{4})-(\d{2})-(\d{2})$/u.exec(dateStr.trim());
-  if (isoDateOnly) {
-    const year = Number(isoDateOnly[1]);
-    const month = Number(isoDateOnly[2]) - 1;
-    const day = Number(isoDateOnly[3]);
-    return new Date(year, month, day);
-  }
   const parsed = new Date(dateStr);
   return Number.isNaN(parsed.getTime()) ? null : parsed;
-}
+};
 
-function formatDayLabel(day: DailyForecastEntry, index: number): string {
-  if (typeof day.date === 'string' && day.date.trim().length > 0) {
-    const parsed = parseCalendarDate(day.date);
-    if (parsed) {
-      return parsed.toLocaleDateString('ru-RU', {
-        weekday: 'short',
-        day: 'numeric',
-        month: 'short',
-      });
-    }
-    return day.date;
-  }
-  return `День ${index + 1}`;
-}
+const formatDayLabel = (date: string, index: number): string => {
+  const trimmed = date.trim();
+  if (trimmed.length === 0) return `День ${index + 1}`;
 
-const DailyForecastItem = ({
+  const parsed = parseCalendarDate(trimmed);
+  return parsed
+    ? parsed.toLocaleDateString('ru-RU', { weekday: 'short', day: 'numeric', month: 'short' })
+    : date;
+};
+
+const DailyForecastRow = ({
   day,
   index,
   temperatureUnit,
 }: {
-  day: DailyForecastEntry;
+  day: DailyForecastItem;
   index: number;
   temperatureUnit: string;
 }) => {
-  const condition =
-    typeof day.weatherCode === 'number' ? getWeatherConditionMeta(day.weatherCode) : null;
+  const condition = getWeatherConditionMeta(day.weatherCode);
 
   return (
     <li>
-      <span>{formatDayLabel(day, index)}</span>
-      {condition && (
-        <span>
-          <span aria-hidden="true">{condition.icon}</span> {condition.label}
-        </span>
-      )}
+      <span>{formatDayLabel(day.date, index)}</span>
+      <span>
+        <span aria-hidden="true">{condition.icon}</span> {condition.label}
+      </span>
       <span>
         {formatNullableMetric(day.tempMin, temperatureUnit)} /{' '}
         {formatNullableMetric(day.tempMax, temperatureUnit)}
@@ -95,7 +65,7 @@ const ForecastHeader = ({
 }: {
   cityName: string | null;
   windSpeedUnit: string;
-  onRefresh?: () => void | Promise<void>;
+  onRefresh: RefreshHandler | undefined;
 }) => (
   <header>
     <h2>{cityName ?? 'Прогноз на неделю'}</h2>
@@ -110,11 +80,9 @@ const ForecastHeader = ({
 
 const DailyForecastList = ({
   days,
-  cityName,
   temperatureUnit,
 }: {
-  days: DailyForecastEntry[];
-  cityName: string | null;
+  days: DailyForecastItem[];
   temperatureUnit: string;
 }) => {
   if (days.length === 0) return <p>Недельный прогноз недоступен.</p>;
@@ -122,8 +90,8 @@ const DailyForecastList = ({
   return (
     <ul>
       {days.map((day, index) => (
-        <DailyForecastItem
-          key={day.date ?? `${cityName ?? 'day'}-${index}`}
+        <DailyForecastRow
+          key={day.date}
           day={day}
           index={index}
           temperatureUnit={temperatureUnit}
@@ -168,11 +136,7 @@ export const WeeklyForecast = ({
         windSpeedUnit={forecast.units.windSpeedUnit}
         onRefresh={onRefresh}
       />
-      <DailyForecastList
-        days={forecast.daily}
-        cityName={cityName}
-        temperatureUnit={forecast.units.temperatureUnit}
-      />
+      <DailyForecastList days={forecast.daily} temperatureUnit={forecast.units.temperatureUnit} />
     </section>
   );
 };

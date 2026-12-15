@@ -8,26 +8,26 @@ export interface SearchBarProps {
   onUnitsChange: (nextUnits: Units) => void;
   onSubmit: (query: string) => void | Promise<void>;
   isSubmitting?: boolean;
-  onClear?: () => void;
+  onClear?: (() => void) | undefined;
 }
 
-interface UnitsToggleProps {
-  units: Units;
-  onUnitsChange: (nextUnits: Units) => void;
-}
+const UNIT_OPTIONS: ReadonlyArray<{ units: Units; label: string }> = [
+  { units: 'metric', label: '°C (metric)' },
+  { units: 'imperial', label: '°F (imperial)' },
+];
 
-const UnitsToggle = ({ units, onUnitsChange }: UnitsToggleProps) => (
+const UnitsToggle = ({ units, onUnitsChange }: Pick<SearchBarProps, 'units' | 'onUnitsChange'>) => (
   <fieldset aria-label="Единицы измерения">
-    <button type="button" aria-pressed={units === 'metric'} onClick={() => onUnitsChange('metric')}>
-      °C (metric)
-    </button>
-    <button
-      type="button"
-      aria-pressed={units === 'imperial'}
-      onClick={() => onUnitsChange('imperial')}
-    >
-      °F (imperial)
-    </button>
+    {UNIT_OPTIONS.map((option) => (
+      <button
+        key={option.units}
+        type="button"
+        aria-pressed={units === option.units}
+        onClick={() => onUnitsChange(option.units)}
+      >
+        {option.label}
+      </button>
+    ))}
   </fieldset>
 );
 

@@ -12,6 +12,7 @@ import {
   type TemperatureUnitSymbol,
   type WeatherUnits,
   type WindSpeedUnitSymbol,
+  type ForecastRequestConfig,
   fetchWeatherByCoordsRequest,
 } from './weatherForecast';
 import { WeatherApiError, type WeatherApiErrorCode } from './weatherHttp';
@@ -44,13 +45,7 @@ export interface WeatherApiDependencies {
   timeoutMs?: number;
 }
 
-interface ResolvedWeatherApiConfig {
-  fetchFn: typeof fetch;
-  now: () => number;
-  timeoutMs: number;
-}
-
-const resolveApiConfig = (deps: WeatherApiDependencies): ResolvedWeatherApiConfig => ({
+const resolveApiConfig = (deps: WeatherApiDependencies): ForecastRequestConfig => ({
   fetchFn: deps.fetchFn ?? fetch,
   now: deps.now ?? (() => Date.now()),
   timeoutMs: deps.timeoutMs ?? DEFAULT_TIMEOUT_MS,

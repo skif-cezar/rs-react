@@ -1,29 +1,30 @@
-import type { WeatherSearchStatus } from '../features/weather-search/useWeatherSearch';
+import type { WeatherSearchStatus } from '../features/weather-search/useWeatherSearch.types';
 import type { CityCandidate } from '../services/weatherApi';
+import { joinNonEmpty } from '../utils/weatherDisplay';
+
+type SelectHandler = (city: CityCandidate) => void | Promise<void>;
 
 export interface CityCandidatesProps {
   candidates: CityCandidate[];
-  onSelect: (city: CityCandidate) => void | Promise<void>;
+  onSelect: SelectHandler;
   status: WeatherSearchStatus;
-  selectedCityId?: number | null;
+  selectedCityId?: number | null | undefined;
 }
 
 interface CityCandidateItemProps {
   city: CityCandidate;
-  onSelect: (city: CityCandidate) => void | Promise<void>;
-  isSelected?: boolean;
+  onSelect: SelectHandler;
+  isSelected: boolean;
 }
 
-const CityCandidateItem = ({ city, onSelect, isSelected = false }: CityCandidateItemProps) => {
-  const regionAndCountry = [city.admin1, city.country]
-    .filter((part): part is string => Boolean(part && part.trim().length > 0))
-    .join(', ');
+const CityCandidateItem = ({ city, onSelect, isSelected }: CityCandidateItemProps) => {
+  const regionAndCountry = joinNonEmpty([city.admin1, city.country]);
 
   return (
     <li>
       <button type="button" onClick={() => void onSelect(city)} aria-pressed={isSelected}>
         <span>{city.name}</span>
-        {regionAndCountry.length > 0 && <span>{regionAndCountry}</span>}
+        {regionAndCountry && <span>{regionAndCountry}</span>}
       </button>
     </li>
   );

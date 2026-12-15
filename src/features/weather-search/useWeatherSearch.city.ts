@@ -1,14 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { Dispatch, SetStateAction } from 'react';
 import type { CityCandidate, WeatherApi } from '../../services/weatherApi';
-import {
-  getErrorMessage,
-  isAbortError,
-  useAbortController,
-  useSyncedRef,
-} from './useWeatherSearch.helpers';
-import type { CitySearchTrigger, WeatherSearchStatus } from './useWeatherSearch.types';
 import { translateCityQuery } from '../../services/translateCityQuery';
+import { getErrorMessage, isAbortError } from '../../utils/errors';
+import { useAbortController, useSyncedRef } from './useWeatherSearch.helpers';
+import type { CitySearchTrigger, WeatherSearchStatus } from './useWeatherSearch.types';
 
 const CITY_SEARCH_LANGUAGE = 'ru';
 
@@ -18,10 +14,14 @@ interface SearchSetters {
   setSearchError: Dispatch<SetStateAction<string | null>>;
 }
 
-function resetSearchState(setters: SearchSetters, status: WeatherSearchStatus = 'idle'): void {
+function resetSearchState(
+  setters: SearchSetters,
+  status: WeatherSearchStatus = 'idle',
+  error: string | null = null,
+): void {
   setters.setCandidates([]);
   setters.setSearchStatus(status);
-  setters.setSearchError(null);
+  setters.setSearchError(error);
 }
 
 async function resolveTranslatedCities(
@@ -84,8 +84,8 @@ async function executeCitySearch(
   } catch (err: unknown) {
     if (isAbortError(err, controller.signal)) return;
 
-    resetSearchState(setters, 'error');
-    setters.setSearchError(getErrorMessage(err, 'Не удалось выполнить поиск города.'));
+    const message = getErrorMessage(err, 'Не удалось выполнить поиск города.');
+    resetSearchState(setters, 'error', message);
   } finally {
     release(controller);
   }

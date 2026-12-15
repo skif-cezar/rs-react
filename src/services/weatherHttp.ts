@@ -1,3 +1,5 @@
+import { isNonEmptyString, isRecord } from '../utils/guards';
+
 export type WeatherApiErrorCode =
   | 'aborted'
   | 'timeout'
@@ -10,7 +12,7 @@ export type WeatherApiErrorCode =
 
 export class WeatherApiError extends Error {
   readonly code: WeatherApiErrorCode;
-  readonly status?: number;
+  readonly status?: number | undefined;
   readonly cause?: unknown;
 
   constructor(
@@ -26,17 +28,18 @@ export class WeatherApiError extends Error {
   }
 }
 
-export const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
+/** Общие зависимости HTTP-запросов к сервисам open-meteo. */
+export interface HttpConfig {
+  fetchFn: typeof fetch;
+  timeoutMs: number;
+}
 
-export const isFiniteNumber = (value: unknown): value is number =>
-  typeof value === 'number' && Number.isFinite(value);
-
-export const toNullableFiniteNumber = (value: unknown): number | null =>
-  isFiniteNumber(value) ? value : null;
-
-export const isNonEmptyString = (value: unknown): value is string =>
-  typeof value === 'string' && value.trim().length > 0;
+interface AbortContext {
+  /** Сигнал вызывающего кода (отмена пользователем). */
+  external: AbortSignal | undefined;
+  /** Внутренний сигнал: срабатывает по таймауту или вслед за external. */
+  internal: AbortSignal;
+}
 
 const classifyHttpStatus = (status: number): WeatherApiErrorCode => {
   if (status === 429) return 'rate_limit';
@@ -45,58 +48,49 @@ const classifyHttpStatus = (status: number): WeatherApiErrorCode => {
   return 'http_error';
 };
 
-const parseErrorReason = async (response: Response): Promise<string | undefined> => {
-  try {
-    const data: unknown = await response.json();
-    if (isRecord(data) && typeof data.reason === 'string' && data.reason.trim().length > 0) {
-      return data.reason.trim();
-    }
-  } catch {
-    return undefined;
-  }
-  return undefined;
-};
+const isInterrupted = ({ external, internal }: AbortContext): boolean =>
+  Boolean(external?.aborted) || internal.aborted;
 
-const throwTransportError = (
-  err: unknown,
-  externalSignal: AbortSignal | undefined,
-  internalSignal: AbortSignal | undefined,
-  timedOut: boolean,
-): never => {
-  if (externalSignal?.aborted) {
-    throw new WeatherApiError('aborted', 'Запрос отменён.', { cause: err });
-  }
-  if (timedOut || internalSignal?.aborted) {
-    throw new WeatherApiError('timeout', 'Превышено время ожидания ответа от сервера.', {
+/** Внешняя отмена имеет приоритет: внутренний сигнал без неё означает таймаут. */
+const toTransportError = (err: unknown, { external, internal }: AbortContext): WeatherApiError => {
+  if (external?.aborted) return new WeatherApiError('aborted', 'Запрос отменён.', { cause: err });
+  if (internal.aborted) {
+    return new WeatherApiError('timeout', 'Превышено время ожидания ответа от сервера.', {
       cause: err,
     });
   }
-  throw new WeatherApiError('network', 'Ошибка сети при обращении к сервису погоды.', {
+  return new WeatherApiError('network', 'Ошибка сети при обращении к сервису погоды.', {
     cause: err,
   });
 };
 
-const readResponseBodyJson = async (
-  response: Response,
-  externalSignal: AbortSignal | undefined,
-  internalSignal: AbortSignal,
-  timedOut: boolean,
-): Promise<unknown> => {
-  if (externalSignal?.aborted || internalSignal.aborted || timedOut) {
-    throwTransportError(
-      new DOMException('Aborted', 'AbortError'),
-      externalSignal,
-      internalSignal,
-      timedOut,
-    );
+const readErrorReason = async (response: Response): Promise<string | undefined> => {
+  try {
+    const data: unknown = await response.json();
+    if (isRecord(data) && isNonEmptyString(data.reason)) return data.reason.trim();
+  } catch {
+    // Тело ошибки не JSON — используем сообщение по умолчанию.
   }
+  return undefined;
+};
 
+const buildHttpError = async (response: Response): Promise<WeatherApiError> => {
+  const reason = await readErrorReason(response);
+  return new WeatherApiError(
+    classifyHttpStatus(response.status),
+    reason ?? `Сервис погоды вернул ошибку (HTTP ${response.status}).`,
+    { status: response.status },
+  );
+};
+
+const readJsonBody = async (response: Response, context: AbortContext): Promise<unknown> => {
+  if (isInterrupted(context)) {
+    throw toTransportError(new DOMException('Aborted', 'AbortError'), context);
+  }
   try {
     return await response.json();
   } catch (err: unknown) {
-    if (externalSignal?.aborted || internalSignal.aborted || timedOut) {
-      throwTransportError(err, externalSignal, internalSignal, timedOut);
-    }
+    if (isInterrupted(context)) throw toTransportError(err, context);
     throw new WeatherApiError('invalid_response', 'Некорректный JSON в ответе сервиса погоды.', {
       cause: err,
     });
@@ -105,38 +99,23 @@ const readResponseBodyJson = async (
 
 export const fetchJson = async (
   url: string,
-  fetchFn: typeof fetch,
-  signal: AbortSignal | undefined,
-  timeoutMs: number,
+  { fetchFn, timeoutMs }: HttpConfig,
+  signal?: AbortSignal,
 ): Promise<unknown> => {
-  if (signal?.aborted) {
-    throw new WeatherApiError('aborted', 'Запрос отменён.');
-  }
+  if (signal?.aborted) throw new WeatherApiError('aborted', 'Запрос отменён.');
 
   const controller = new AbortController();
-  let timedOut = false;
+  const context: AbortContext = { external: signal, internal: controller.signal };
   const onExternalAbort = () => controller.abort();
   signal?.addEventListener('abort', onExternalAbort, { once: true });
-
-  const timerId = setTimeout(() => {
-    timedOut = true;
-    controller.abort();
-  }, timeoutMs);
+  const timerId = setTimeout(() => controller.abort(), timeoutMs);
 
   try {
     const response = await fetchFn(url, { signal: controller.signal });
-    if (!response.ok) {
-      const reason = await parseErrorReason(response);
-      throw new WeatherApiError(
-        classifyHttpStatus(response.status),
-        reason ?? `Сервис погоды вернул ошибку (HTTP ${response.status}).`,
-        { status: response.status },
-      );
-    }
-    return await readResponseBodyJson(response, signal, controller.signal, timedOut);
+    if (!response.ok) throw await buildHttpError(response);
+    return await readJsonBody(response, context);
   } catch (err: unknown) {
-    if (err instanceof WeatherApiError) throw err;
-    throwTransportError(err, signal, controller.signal, timedOut);
+    throw err instanceof WeatherApiError ? err : toTransportError(err, context);
   } finally {
     clearTimeout(timerId);
     signal?.removeEventListener('abort', onExternalAbort);
