@@ -1,0 +1,34 @@
+import type { Status, Units } from '../../types/weather';
+import type { CityCandidate, FetchWeatherResult, WeatherApi } from '../../services/weatherApi';
+
+export type WeatherSearchStatus = Status;
+export type ForecastLoadStatus = Status;
+
+export interface CitySearchTrigger {
+  query: string;
+  requestId: number;
+}
+
+export interface UseWeatherSearchOptions {
+  units: Units;
+  api?: WeatherApi;
+  minQueryLength?: number;
+}
+
+export interface UseWeatherSearchResult {
+  query: string;
+  candidates: CityCandidate[];
+  searchStatus: WeatherSearchStatus;
+  searchError: string | null;
+  selectedCity: CityCandidate | null;
+  forecast: FetchWeatherResult | null;
+  forecastCityId: string | null;
+  forecastStatus: ForecastLoadStatus;
+  forecastError: string | null;
+  setQuery: (nextQuery: string) => void;
+  searchCities: (overrideQuery?: string) => void;
+  clearSearch: () => void;
+  selectCity: (city: CityCandidate) => void;
+  refreshForecast: () => void;
+  clearSelection: () => void;
+}
