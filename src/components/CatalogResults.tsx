@@ -1,5 +1,6 @@
 import { useFetch } from '../hooks/useFetch';
 import { listUrl, type CharacterList } from '../types/character';
+import { CharacterCard } from './CharacterCard';
 
 interface Props {
   page: number;
@@ -16,7 +17,9 @@ export const CatalogResults = ({ page, search }: Props) => {
       {data && (
         <ul className="grid">
           {data.results.map((character) => (
-            <li key={character.id}>Information</li>
+            <li key={character.id}>
+              <CharacterCard character={character} />
+            </li>
           ))}
         </ul>
       )}

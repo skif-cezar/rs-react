@@ -70,4 +70,4 @@
 - **Options considered:** Одна полная модель для результатов списка и endpoint детали либо отдельный тип деталей; сравнивались совпадение API-контрактов и повторение полей. Чтение: Rick and Morty API docs → Character schema / Get all characters / Get a single character.
 - **Decision & justification:** Выбрал единую `Character`, потому что оба endpoint возвращают объекты с одинаковыми полями; отдельная модель деталей не добавляет полей API. Для карточки использую `Pick` с нужными list-полями.
 - **Concepts explained:** `CharacterPreview` описывает проекцию для UI, а ответ API списка содержит `info.pages` и массив `results`.
-- **TODO:** Заменить list placeholder на карточки и добавить ссылки на detail route с сохранением page/search.
+- **TODO:** Использовать `CharacterPreview` в props карточки, добавить пагинацию и загрузку detail.
