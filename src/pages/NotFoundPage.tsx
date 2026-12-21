@@ -3,7 +3,7 @@ import notFoundGif from '../assets/not-found-404.gif';
 
 export const NotFoundPage = () => (
   <div className="prose">
-    <h1>404: this dimension doesn’t exist</h1>
+    <h1 className="prose__title">404: this dimension doesn’t exist</h1>
     <figure className="not-found-media">
       <img
         src={notFoundGif}
