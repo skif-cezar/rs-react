@@ -14,7 +14,9 @@ export const CharacterInfo = ({ id }: { id: string }) => {
       <h2>{data.name}</h2>
       <dl>
         <dt>Status</dt>
-        <dd>{data.status}</dd>
+        <dd className="status" data-status={data.status}>
+          {data.status}
+        </dd>
         <dt>Species</dt>
         <dd>{data.species}</dd>
         <dt>Gender</dt>

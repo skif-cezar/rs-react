@@ -7,8 +7,8 @@ export const CharacterDetails = () => {
 
   return (
     <aside className="details" aria-label="Character details">
-      <Link className="button" to={{ pathname: '/', search }}>
-        Close
+      <Link className="button" to={{ pathname: '/', search }} aria-label="Close">
+        ✕
       </Link>
       {id ? <CharacterInfo id={id} /> : <p role="alert">Character ID is missing.</p>}
     </aside>

@@ -8,7 +8,7 @@ export const CharacterCard = ({ character }: { character: CharacterPreview }) =>
     <NavLink className="card" to={{ pathname: `/character/${character.id}`, search }}>
       <img src={character.image} alt="" width="300" height="300" loading="lazy" />
       <h2>{character.name}</h2>
-      <p>
+      <p className="status" data-status={character.status}>
         {character.species}, {character.status.toLowerCase()}
       </p>
     </NavLink>
