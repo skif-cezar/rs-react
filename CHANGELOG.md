@@ -47,3 +47,27 @@
 - **Decision & justification:** При пустом поле удалять `search`, потому что он не добавляет смысла и иначе одно состояние имело бы два адреса. Использовать `replace: true`, чтобы Back не откатывал текст по символам; не применять `trim()` на вводе, чтобы можно было набирать составные имена с пробелом. Debounce отложить до появления слоя загрузки данных.
 - **Concepts explained:** URL может быть источником значения поиска; `replace` меняет текущую запись истории, а не добавляет новую.
 - **TODO:** Подключить данные каталога; убедиться, что ссылки на персонажей сохраняют page/search.
+
+## 2026-12-21 — Источник данных
+
+- **Did:** Для каталога выбран Rick and Morty REST API; согласованы поля списка и деталей, query-фильтр `name`, page и `info.pages`.
+- **Options considered:** Rick and Morty API или другой key-free paginated API; сравнивались нужные поля, сочетание поиска с пагинацией и возможность получать деталь отдельным запросом. Чтение: `docs/TASK.md` → Suggested API; [официальная документация Rick and Morty API](https://rickandmortyapi.com/documentation) → Info and Pagination / Character / Filter characters.
+- **Decision & justification:** Выбрал Rick and Morty API: ответ сразу содержит нужные плоские поля и location.name, а фильтр по name сочетается с page.
+- **Concepts explained:** Список возвращает `{ info, results }`, а endpoint одного персонажа — объект персонажа.
+- **TODO:** Определить, где разместить запрос списка и loading/error состояния, затем описать TypeScript типы ответа.
+
+## 2026-12-21 — Модуль запросов и хук
+
+- **Did:** Выбран план типизированного API-модуля и переиспользуемого `useFetch`-хука; реализация ещё не внесена.
+- **Options considered:** Запрос непосредственно в `CatalogPage` или typed request module + hook; сравнивались разделение UI/fetch, повторное использование в деталях, расположение loading/error и тестирование. Чтение: официальный React `useEffect` reference и Rick and Morty API docs.
+- **Decision & justification:** Выбрал модуль + хук: `CatalogPage` будет решать, что отображать, а хук — выполнять запрос; список и деталь получат независимые loading/error состояния. URL остаётся единственным источником `page`/`search`; кэш и повторные попытки пока не нужны.
+- **Concepts explained:** Изменение query через router вызывает ререндер потребителей `useSearchParams`, URL запроса меняется, а эффект может отменить устаревший fetch через `AbortController`.
+- **TODO:** Решить типизацию общего ответа персонажа и списка, затем создать типы и request module.
+
+## 2026-12-21 — Модель персонажа
+
+- **Did:** В `src/types/character.ts` добавлены единая модель `Character`, ответ `CharacterList`, UI-проекция `CharacterPreview` через `Pick`, а также URL builders для списка и детали.
+- **Options considered:** Одна полная модель для результатов списка и endpoint детали либо отдельный тип деталей; сравнивались совпадение API-контрактов и повторение полей. Чтение: Rick and Morty API docs → Character schema / Get all characters / Get a single character.
+- **Decision & justification:** Выбрал единую `Character`, потому что оба endpoint возвращают объекты с одинаковыми полями; отдельная модель деталей не добавляет полей API. Для карточки использую `Pick` с нужными list-полями.
+- **Concepts explained:** `CharacterPreview` описывает проекцию для UI, а ответ API списка содержит `info.pages` и массив `results`.
+- **TODO:** Создать общий `useFetch<T>` с отдельными `data`, `error`, `isLoading` и отменой запроса при смене URL.
