@@ -36,7 +36,7 @@ const mockMatchMedia = (matches: boolean) => {
 
 beforeEach(() => {
   localStorage.clear();
-  document.documentElement.style.colorScheme = '';
+  delete document.documentElement.dataset.theme;
   mockMatchMedia(false);
 });
 
@@ -59,7 +59,7 @@ describe('Layout rendering and theme fallback', () => {
     expect(toggle).not.toBeChecked();
     expect(toggle).toHaveAttribute('aria-checked', 'false');
     expect(screen.getByText('Light')).toBeInTheDocument();
-    expect(document.documentElement.style.colorScheme).toBe('light');
+    expect(document.documentElement.dataset.theme).toBe('light');
   });
 
   it('falls back to prefers-color-scheme when localStorage has no saved value', () => {
@@ -68,16 +68,18 @@ describe('Layout rendering and theme fallback', () => {
 
     const toggle = screen.getByRole('switch');
     expect(toggle).toBeChecked();
+    expect(toggle).toHaveAttribute('aria-checked', 'true');
     expect(screen.getByText('Dark')).toBeInTheDocument();
-    expect(document.documentElement.style.colorScheme).toBe('dark');
+    expect(document.documentElement.dataset.theme).toBe('dark');
   });
 
-  it('handles storage and matchMedia errors gracefully', () => {
+  it('handles storage and matchMedia errors gracefully', async () => {
+    const user = userEvent.setup();
     mockMatchMedia(false);
     vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
       throw new Error('Storage read error');
     });
-    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+    const setItemSpy = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
       throw new Error('Storage write error');
     });
 
@@ -86,7 +88,12 @@ describe('Layout rendering and theme fallback', () => {
     const toggle = screen.getByRole('switch');
     expect(toggle).not.toBeChecked();
     expect(screen.getByText('Light')).toBeInTheDocument();
-    expect(document.documentElement.style.colorScheme).toBe('light');
+    expect(document.documentElement.dataset.theme).toBe('light');
+
+    await user.click(toggle);
+    expect(toggle).toBeChecked();
+    expect(document.documentElement.dataset.theme).toBe('dark');
+    expect(setItemSpy).toHaveBeenCalledWith(STORAGE_KEY, 'dark');
   });
 });
 
@@ -98,18 +105,18 @@ describe('Layout theme switching', () => {
 
     const toggle = screen.getByRole('switch');
     expect(toggle).toBeChecked();
-    expect(document.documentElement.style.colorScheme).toBe('dark');
+    expect(document.documentElement.dataset.theme).toBe('dark');
 
     await user.click(toggle);
     expect(toggle).not.toBeChecked();
     expect(screen.getByText('Light')).toBeInTheDocument();
-    expect(document.documentElement.style.colorScheme).toBe('light');
+    expect(document.documentElement.dataset.theme).toBe('light');
     expect(localStorage.getItem(STORAGE_KEY)).toBe('light');
 
     await user.click(toggle);
     expect(toggle).toBeChecked();
     expect(screen.getByText('Dark')).toBeInTheDocument();
-    expect(document.documentElement.style.colorScheme).toBe('dark');
+    expect(document.documentElement.dataset.theme).toBe('dark');
     expect(localStorage.getItem(STORAGE_KEY)).toBe('dark');
   });
 });

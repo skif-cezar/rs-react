@@ -1,5 +1,5 @@
 :root {
-  color-scheme: light dark;
+  color-scheme: light;
 
   /* Базовые палитры */
   --lemon: #f3e27a;
@@ -7,13 +7,13 @@
   --coral: #f08077;
   --cream: #f5f0e2;
 
-  /* Семантические токены темы */
-  --bg: light-dark(var(--cream), var(--ink));
-  --surface: light-dark(#ffffff, #222650);
-  --text: light-dark(#10152f, var(--cream));
-  --accent: light-dark(#222650, var(--lemon));
-  --on-accent: light-dark(#ffffff, var(--ink));
-  --danger: light-dark(var(--coral), #ff9b91);
+  /* Семантические токены светлой темы (по умолчанию) */
+  --bg: var(--cream);
+  --surface: #ffffff;
+  --text: #10152f;
+  --accent: #222650;
+  --on-accent: #ffffff;
+  --danger: var(--coral);
 
   --radius: 1.25rem;
   font-family: 'Bricolage Grotesque', system-ui, sans-serif;
@@ -21,22 +21,39 @@
   color: var(--text);
   line-height: 1.5;
 }
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+
+  /* Семантические токены тёмной темы */
+  --bg: var(--ink);
+  --surface: #222650;
+  --text: var(--cream);
+  --accent: var(--lemon);
+  --on-accent: var(--ink);
+  --danger: #ff9b91;
+}
+
 * {
   box-sizing: border-box;
   margin: 0;
   padding: 0;
 }
+
 img {
   display: block;
   width: 100%;
   height: auto;
 }
+
 a {
   color: inherit;
 }
+
 ul {
   list-style: none;
 }
+
 h1 {
   font-size: clamp(2rem, 6vw, 4.5rem);
   line-height: 1;
@@ -44,10 +61,12 @@ h1 {
   text-wrap: balance;
   max-width: 16ch;
 }
+
 h2 {
   font-size: 1.1rem;
   line-height: 1.2;
 }
+
 :focus-visible {
   outline: 3px solid var(--accent);
   outline-offset: 3px;
@@ -70,6 +89,7 @@ h2 {
   overflow: hidden;
   backdrop-filter: blur(12px);
 }
+
 .logo {
   text-transform: uppercase;
   letter-spacing: -1px;
@@ -77,6 +97,7 @@ h2 {
   text-decoration: none;
   font-size: clamp(26px, 4.6vw, 58px);
 }
+
 .nav {
   display: flex;
   gap: 1.5rem;
@@ -90,6 +111,7 @@ h2 {
     font-weight: 700;
   }
 }
+
 .container {
   width: min(100% - 2rem, 76rem);
   margin-inline: auto;
@@ -112,6 +134,7 @@ h2 {
     padding: 0.7rem 1.2rem;
   }
 }
+
 .button {
   display: inline-flex;
   font: inherit;
@@ -154,11 +177,13 @@ h2 {
     grid-template-columns: minmax(0, 1fr) 20rem;
   }
 }
+
 .grid {
   display: grid;
   gap: 1rem;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 12rem), 1fr));
 }
+
 .card {
   display: block;
   height: 100%;
@@ -186,6 +211,7 @@ h2 {
     box-shadow: 0 0 2rem color-mix(in srgb, var(--accent) 50%, transparent);
   }
 }
+
 .status {
   &::after {
     content: '';
@@ -210,6 +236,7 @@ h2 {
     --status-color: rgb(158, 158, 158);
   }
 }
+
 .pagination {
   display: flex;
   justify-content: center;
@@ -218,6 +245,7 @@ h2 {
   gap: 1rem;
   margin-top: 2rem;
 }
+
 .details {
   position: sticky;
   top: 7rem;
@@ -245,6 +273,7 @@ h2 {
     opacity: 0.7;
   }
 }
+
 .prose {
   display: flex;
   flex-direction: column;
@@ -256,15 +285,18 @@ h2 {
     text-align: center;
   }
 }
+
 .loader {
   padding-block: 1rem;
   animation: pulse 1s infinite alternate;
 }
+
 .not-found-media {
   max-width: min(100%, 15rem);
   border-radius: var(--radius);
   overflow: hidden;
 }
+
 .theme-switch {
   display: inline-flex;
   align-items: center;
@@ -292,8 +324,8 @@ h2 {
   height: 1.75rem;
   padding: 0.2rem;
   border-radius: 999px;
-  background: var(--surface);
-  border: 2px solid color-mix(in srgb, var(--text) 25%, transparent);
+  background: var(--bg);
+  border: 2px solid var(--ink);
   transition:
     background-color 0.2s,
     border-color 0.2s;
@@ -303,26 +335,33 @@ h2 {
   width: 1.15rem;
   height: 1.15rem;
   border-radius: 50%;
-  background: var(--text);
+  background: var(--ink);
   transition:
     transform 0.2s,
     background-color 0.2s;
 }
 
+/* В тёмной теме кружок в выключенном состоянии светлый */
+:root[data-theme='dark'] .theme-switch__thumb {
+  background: var(--cream);
+}
+
+/* Включённое состояние (тёмная тема): трек остаётся фоном страницы, кружок — акцент */
 .theme-switch__input:checked + .theme-switch__track {
-  background: var(--accent);
+  background: var(--bg);
   border-color: var(--accent);
 }
 
 .theme-switch__input:checked + .theme-switch__track .theme-switch__thumb {
   transform: translateX(1.25rem);
-  background: var(--on-accent);
+  background: var(--accent);
 }
 
 .theme-switch__input:focus-visible + .theme-switch__track {
   outline: 3px solid var(--accent);
   outline-offset: 3px;
 }
+
 @keyframes pulse {
   to {
     opacity: 0.35;

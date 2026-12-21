@@ -25,7 +25,7 @@ export const Layout = () => {
   const isDark = theme === 'dark';
 
   useLayoutEffect(() => {
-    document.documentElement.style.colorScheme = theme;
+    document.documentElement.dataset.theme = theme;
     try {
       localStorage.setItem(STORAGE_KEY, theme);
     } catch {
