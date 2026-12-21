@@ -58,7 +58,7 @@
 
 ## 2026-12-21 — Модуль запросов и хук
 
-- **Did:** Создан общий `useFetch<T>`: он загружает URL через `fetch`, хранит data/error, отслеживает загрузку через URL и отменяет запрос при смене URL.
+- **Did:** Создан общий `useFetch<T>`: он загружает URL через `fetch`, хранит data/error, отслеживает загрузку через URL, отменяет запрос при смене URL и пропускает fetch при `url=null`.
 - **Options considered:** Запрос непосредственно в `CatalogPage` или typed request module + hook; сравнивались разделение UI/fetch, повторное использование в деталях, расположение loading/error и тестирование. Чтение: официальный React `useEffect` reference и Rick and Morty API docs.
 - **Decision & justification:** Выбрал модуль + хук: `CatalogPage` будет решать, что отображать, а хук — выполнять запрос; список и деталь получат независимые loading/error состояния. URL остаётся единственным источником `page`/`search`; кэш и повторные попытки пока не нужны.
 - **Concepts explained:** Изменение query через router вызывает ререндер потребителей `useSearchParams`, URL запроса меняется, а эффект может отменить устаревший fetch через `AbortController`.
@@ -78,4 +78,4 @@
 - **Options considered:** Controls в `CatalogResults` или в `CatalogPage`; сравнивались близость к `info.pages`, владение URL-состоянием и отделение вывода результатов от навигации. Чтение: `docs/router.md` → Hooks / `useSearchParams`.
 - **Decision & justification:** Кнопки будут в `CatalogResults`, потому что там загружаются данные и доступен `info.pages`; `CatalogResults` сообщает выбранный номер через callback, а `CatalogPage` и `useCatalogParams` меняют URL. Для смены страницы не использовать `replace`, чтобы Back возвращал предыдущую страницу.
 - **Concepts explained:** Callback передаёт намерение дочернего компонента родителю; query-param остаётся единственным источником текущей страницы.
-- **TODO:** Добавить `setPage` в `useCatalogParams`, callback и отдельный `Pagination` с границами первой/последней страниц.
+- **TODO:** Дальше проверить список/деталь вместе, затем перейти к тестам и E2E решениям.

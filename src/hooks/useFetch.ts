@@ -1,15 +1,23 @@
 import { useEffect, useState } from 'react';
 
 interface Result<T> {
-  url: string;
+  url: string | null;
   data: T | null;
   error: string | null;
 }
 
-export function useFetch<T>(url: string) {
-  const [result, setResult] = useState<Result<T>>({ url: '', data: null, error: null });
+export function useFetch<T>(url: string | null) {
+  const [result, setResult] = useState<Result<T>>({
+    url: null,
+    data: null,
+    error: null,
+  });
 
   useEffect(() => {
+    if (!url) {
+      return;
+    }
+
     const controller = new AbortController();
 
     const load = async () => {
@@ -21,6 +29,7 @@ export function useFetch<T>(url: string) {
             response.status === 404 ? 'Nothing found.' : 'Request failed. Reload the page.',
           );
         }
+
         const data = (await response.json()) as T;
 
         setResult({ url, data, error: null });
@@ -34,14 +43,16 @@ export function useFetch<T>(url: string) {
     };
 
     void load();
+
     return () => controller.abort();
   }, [url]);
 
-  const isLoading = result.url !== url;
+  const isLoading = Boolean(url) && result.url !== url;
+  const isMatched = Boolean(url) && result.url === url;
 
   return {
     isLoading,
-    data: isLoading ? null : result.data,
-    error: isLoading ? null : result.error,
+    data: isMatched ? result.data : null,
+    error: isMatched ? result.error : null,
   };
 }
