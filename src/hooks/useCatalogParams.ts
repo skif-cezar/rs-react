@@ -6,11 +6,14 @@ export const useCatalogParams = () => {
   const page = Number(params.get('page'));
   const isValidPage = Number.isInteger(page) && page > 0;
 
-  const firstPage = new URLSearchParams(params);
-  firstPage.set('page', '1');
+  const withPage = (nextPage: number) => {
+    const next = new URLSearchParams(params);
+    next.set('page', String(nextPage));
+    return next;
+  };
 
   const setSearch = (value: string) => {
-    const next = new URLSearchParams(firstPage);
+    const next = withPage(1);
 
     if (value) {
       next.set('search', value);
@@ -21,7 +24,9 @@ export const useCatalogParams = () => {
     setParams(next, { replace: true });
   };
 
-  const redirectSearch = isValidPage ? null : `?${firstPage}`;
+  const setPage = (nextPage: number) => setParams(withPage(nextPage));
 
-  return { page, search, setSearch, redirectSearch };
+  const redirectSearch = isValidPage ? null : `?${withPage(1)}`;
+
+  return { page, search, setSearch, setPage, redirectSearch };
 };

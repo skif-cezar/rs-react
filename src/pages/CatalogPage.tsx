@@ -4,7 +4,7 @@ import { useCatalogParams } from '../hooks/useCatalogParams';
 
 export const CatalogPage = () => {
   const { pathname } = useLocation();
-  const { page, search, setSearch, redirectSearch } = useCatalogParams();
+  const { page, search, setSearch, setPage, redirectSearch } = useCatalogParams();
 
   if (redirectSearch) {
     return <Navigate replace to={{ pathname, search: redirectSearch }} />;
@@ -13,15 +13,16 @@ export const CatalogPage = () => {
   return (
     <>
       <h1>Who’s out there in the multiverse?</h1>
-      <input
-        className="search-input"
-        type="search"
-        aria-label="Character name"
-        value={search}
-        onChange={(event) => setSearch(event.target.value)}
-      />
+      <div className="search">
+        <input
+          type="search"
+          aria-label="Character name"
+          value={search}
+          onChange={(event) => setSearch(event.target.value)}
+        />
+      </div>
       <div className="catalog">
-        <CatalogResults page={page} search={search} />
+        <CatalogResults page={page} search={search} onPageChange={setPage} />
         <Outlet />
       </div>
     </>

@@ -71,3 +71,11 @@
 - **Decision & justification:** Выбрал единую `Character`, потому что оба endpoint возвращают объекты с одинаковыми полями; отдельная модель деталей не добавляет полей API. Для карточки использую `Pick` с нужными list-полями.
 - **Concepts explained:** `CharacterPreview` описывает проекцию для UI, а ответ API списка содержит `info.pages` и массив `results`.
 - **TODO:** Использовать `CharacterPreview` в props карточки, добавить пагинацию и загрузку detail.
+
+## 2026-12-21 — Граница пагинации
+
+- **Did:** Добавлен `Pagination` с Previous / Next и `Page n of total`; `CatalogResults` вызывает callback, а `CatalogPage` передаёт `setPage` из `useCatalogParams`.
+- **Options considered:** Controls в `CatalogResults` или в `CatalogPage`; сравнивались близость к `info.pages`, владение URL-состоянием и отделение вывода результатов от навигации. Чтение: `docs/router.md` → Hooks / `useSearchParams`.
+- **Decision & justification:** Кнопки будут в `CatalogResults`, потому что там загружаются данные и доступен `info.pages`; `CatalogResults` сообщает выбранный номер через callback, а `CatalogPage` и `useCatalogParams` меняют URL. Для смены страницы не использовать `replace`, чтобы Back возвращал предыдущую страницу.
+- **Concepts explained:** Callback передаёт намерение дочернего компонента родителю; query-param остаётся единственным источником текущей страницы.
+- **TODO:** Добавить `setPage` в `useCatalogParams`, callback и отдельный `Pagination` с границами первой/последней страниц.
