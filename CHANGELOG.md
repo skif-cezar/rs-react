@@ -102,7 +102,7 @@
 - **Options considered:** Inline locators или page-object helper; настоящий API или browser-level network interception. Критерии: размер набора, повторение локаторов, читаемость, стабильность данных и выявление изменения внешнего API. Чтение: `docs/README.md` → Playwright / network.
 - **Decision & justification:** Выбрал inline locators, потому что набор мал и шаги читаются в тестах; helper добавлю при повторении API setup. Перехвачу сеть в браузере, потому что ответы и число страниц будут детерминированы; отдельный ручной smoke без мока может замечать изменения API.
 - **Concepts explained:** `page.route()` перехватывает запросы в браузере и позволяет вернуть тестовый ответ без внешней сети.
-- **TODO:** Четыре E2E сценария вывели `ok`; процесс завис при завершении Playwright и был остановлен вручную. Нужна проверка штатного завершения в пользовательском терминале.
+- **TODO:** Студент подтвердил, что `pnpm e2e` прошёл без ошибок.
 
 ## 2026-12-21 — Содержание About
 
@@ -110,4 +110,4 @@
 - **Options considered:** Указать author info и курс в About; авторские данные взяты из предоставленного студентом проекта, адрес курса сверил с сайтом RS School.
 - **Decision & justification:** Unresolved (not student's call) — About content follows the task requirement; no separate choice was asked.
 - **Concepts explained:** Внешняя ссылка на курс открывается отдельно и использует `rel="noreferrer"`.
-- **TODO:** Проверить/добавить live deployment URL в PR; в workspace доступна только Netlify конфигурация.
+- **TODO:** Добавить live deployment URL в описание PR.
