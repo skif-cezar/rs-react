@@ -58,7 +58,7 @@
 
 ## 2026-12-21 — Модуль запросов и хук
 
-- **Did:** Выбран план типизированного API-модуля и переиспользуемого `useFetch`-хука; реализация ещё не внесена.
+- **Did:** Создан общий `useFetch<T>`: он загружает URL через `fetch`, хранит data/error, отслеживает загрузку через URL и отменяет запрос при смене URL.
 - **Options considered:** Запрос непосредственно в `CatalogPage` или typed request module + hook; сравнивались разделение UI/fetch, повторное использование в деталях, расположение loading/error и тестирование. Чтение: официальный React `useEffect` reference и Rick and Morty API docs.
 - **Decision & justification:** Выбрал модуль + хук: `CatalogPage` будет решать, что отображать, а хук — выполнять запрос; список и деталь получат независимые loading/error состояния. URL остаётся единственным источником `page`/`search`; кэш и повторные попытки пока не нужны.
 - **Concepts explained:** Изменение query через router вызывает ререндер потребителей `useSearchParams`, URL запроса меняется, а эффект может отменить устаревший fetch через `AbortController`.
@@ -70,4 +70,4 @@
 - **Options considered:** Одна полная модель для результатов списка и endpoint детали либо отдельный тип деталей; сравнивались совпадение API-контрактов и повторение полей. Чтение: Rick and Morty API docs → Character schema / Get all characters / Get a single character.
 - **Decision & justification:** Выбрал единую `Character`, потому что оба endpoint возвращают объекты с одинаковыми полями; отдельная модель деталей не добавляет полей API. Для карточки использую `Pick` с нужными list-полями.
 - **Concepts explained:** `CharacterPreview` описывает проекцию для UI, а ответ API списка содержит `info.pages` и массив `results`.
-- **TODO:** Создать общий `useFetch<T>` с отдельными `data`, `error`, `isLoading` и отменой запроса при смене URL.
+- **TODO:** Заменить list placeholder на карточки и добавить ссылки на detail route с сохранением page/search.

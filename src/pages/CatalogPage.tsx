@@ -1,30 +1,14 @@
-import { Navigate, Outlet, useLocation, useSearchParams } from 'react-router';
+import { Navigate, Outlet, useLocation } from 'react-router';
+import { CatalogResults } from '../components/CatalogResults';
+import { useCatalogParams } from '../hooks/useCatalogParams';
 
 export const CatalogPage = () => {
-  const [params, setParams] = useSearchParams();
   const { pathname } = useLocation();
-  const search = params.get('search') ?? '';
-  const page = Number(params.get('page'));
+  const { page, search, setSearch, redirectSearch } = useCatalogParams();
 
-  if (!Number.isInteger(page) || page < 1) {
-    const next = new URLSearchParams(params);
-    next.set('page', '1');
-
-    return <Navigate replace to={{ pathname, search: `?${next}` }} />;
+  if (redirectSearch) {
+    return <Navigate replace to={{ pathname, search: redirectSearch }} />;
   }
-
-  const handleSearch = (value: string) => {
-    const next = new URLSearchParams(params);
-
-    if (value) {
-      next.set('search', value);
-    } else {
-      next.delete('search');
-    }
-    next.set('page', '1');
-
-    setParams(next, { replace: true });
-  };
 
   return (
     <>
@@ -34,9 +18,10 @@ export const CatalogPage = () => {
         type="search"
         aria-label="Character name"
         value={search}
-        onChange={(event) => handleSearch(event.target.value)}
+        onChange={(event) => setSearch(event.target.value)}
       />
       <div className="catalog">
+        <CatalogResults page={page} search={search} />
         <Outlet />
       </div>
     </>
