@@ -102,4 +102,12 @@
 - **Options considered:** Inline locators или page-object helper; настоящий API или browser-level network interception. Критерии: размер набора, повторение локаторов, читаемость, стабильность данных и выявление изменения внешнего API. Чтение: `docs/README.md` → Playwright / network.
 - **Decision & justification:** Выбрал inline locators, потому что набор мал и шаги читаются в тестах; helper добавлю при повторении API setup. Перехвачу сеть в браузере, потому что ответы и число страниц будут детерминированы; отдельный ручной smoke без мока может замечать изменения API.
 - **Concepts explained:** `page.route()` перехватывает запросы в браузере и позволяет вернуть тестовый ответ без внешней сети.
-- **TODO:** Запустить `pnpm e2e` и исправить найденные проблемы; заполнить About авторскими данными и ссылкой на курс.
+- **TODO:** После ручного прогона `pnpm e2e` записать его результат; затем проверить unit coverage и оставшиеся требования.
+
+## 2026-12-21 — Содержание About
+
+- **Did:** В `AboutPage` добавлены имя автора, ссылка на GitHub и ссылка на курс RS School React.
+- **Options considered:** Указать author info и курс в About; авторские данные взяты из предоставленного студентом проекта, адрес курса сверил с сайтом RS School.
+- **Decision & justification:** Unresolved (not student's call) — About content follows the task requirement; no separate choice was asked.
+- **Concepts explained:** Внешняя ссылка на курс открывается отдельно и использует `rel="noreferrer"`.
+- **TODO:** После ручного прогона `pnpm e2e` записать его результат; затем проверить unit coverage и оставшиеся требования.
