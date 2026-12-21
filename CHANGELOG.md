@@ -38,4 +38,4 @@
 - **Options considered:** Размещать wildcard внутри общего layout или вне него; оценивались сохранение общей навигации на 404 и место рендеринга через `Outlet`. Чтение: `docs/router.md` → Navigation and Outlet.
 - **Decision & justification:** Разместил `*` внутри layout, чтобы на 404 сохранялась общая навигация. `BrowserRouter` оставил в `main.tsx`, чтобы тесты могли оборачивать `App` в `MemoryRouter` с разным начальным URL.
 - **Concepts explained:** Вложенность Route определяет, в какой родительский `Outlet` попадает дочерний элемент; тестовый `MemoryRouter` задаёт URL без реального browser history.
-- **TODO:** Дальше добавить навигацию в layout и ссылку возврата на 404; затем перейти к данным каталога.
+- **TODO:** Добавить маршрутные ссылки в список и синхронизировать page/search с URL.
