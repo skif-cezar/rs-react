@@ -79,3 +79,27 @@
 - **Decision & justification:** Кнопки будут в `CatalogResults`, потому что там загружаются данные и доступен `info.pages`; `CatalogResults` сообщает выбранный номер через callback, а `CatalogPage` и `useCatalogParams` меняют URL. Для смены страницы не использовать `replace`, чтобы Back возвращал предыдущую страницу.
 - **Concepts explained:** Callback передаёт намерение дочернего компонента родителю; query-param остаётся единственным источником текущей страницы.
 - **TODO:** Дальше проверить список/деталь вместе, затем перейти к тестам и E2E решениям.
+
+## 2026-12-21 — Стратегия RTL-сетевых моков
+
+- **Did:** Выбрано мокирование `fetch` на глобальной границе в RTL; Playwright остаётся для сквозных браузерных потоков на собранном приложении, сеть можно перехватывать на browser уровне.
+- **Options considered:** Мокать `fetch` или мокать `useFetch` / request module; сравнивались проверка URL, AbortSignal, response/error handling, устойчивость к рефакторингам и объём setup. Чтение: `docs/README.md` → Vitest / RTL и Playwright.
+- **Decision & justification:** Выбрал fetch mock: он сохраняет в RTL проверку передачи URL, signal, response.ok и обработки ошибок внутри реального `useFetch`; мок всего хука скрывал бы эту связку. Для Playwright оставляю реальные роуты и сборку, сеть при необходимости перехвачу в браузере.
+- **Concepts explained:** Граница fetch позволяет тестировать hook + UI без настоящей сети; `vi.stubGlobal` / `vi.spyOn` подменяют внешний эффект.
+- **TODO:** Обновить RTL-тесты под реальный detail и mocked fetch; затем определить E2E journeys и структуру spec.
+
+## 2026-12-21 — Router harness для RTL
+
+- **Did:** Тесты `App` используют `MemoryRouter` с начальными адресами и `LocationProbe` для проверки текущего router location; fetch заменён reusable mock.
+- **Options considered:** `MemoryRouter` с тестовой location probe или `BrowserRouter` с проверкой `window.location`; сравнивались изоляция unit-тестов и проверка browser history. Чтение: `docs/router.md` → API Reference / BrowserRouter.
+- **Decision & justification:** Выбрал изоляцию unit-тестов в `MemoryRouter`; browser URL проверяется E2E.
+- **Concepts explained:** `MemoryRouter` держит location внутри router, поэтому `LocationProbe` читает её через `useLocation`.
+- **TODO:** Определить Playwright user journeys и структуру spec.
+
+## 2026-12-21 — Playwright E2E стратегия
+
+- **Did:** Добавлены inline Playwright specs для pagination/back, поиска с проверкой результата, open/close detail и unknown route; API перехватывается через helper `mockApi` и `page.route`.
+- **Options considered:** Inline locators или page-object helper; настоящий API или browser-level network interception. Критерии: размер набора, повторение локаторов, читаемость, стабильность данных и выявление изменения внешнего API. Чтение: `docs/README.md` → Playwright / network.
+- **Decision & justification:** Выбрал inline locators, потому что набор мал и шаги читаются в тестах; helper добавлю при повторении API setup. Перехвачу сеть в браузере, потому что ответы и число страниц будут детерминированы; отдельный ручной smoke без мока может замечать изменения API.
+- **Concepts explained:** `page.route()` перехватывает запросы в браузере и позволяет вернуть тестовый ответ без внешней сети.
+- **TODO:** Запустить `pnpm e2e` и исправить найденные проблемы; заполнить About авторскими данными и ссылкой на курс.
