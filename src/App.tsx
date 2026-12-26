@@ -2,6 +2,7 @@ import { Route, Routes } from 'react-router';
 import { CartPanel } from './components/CartPanel';
 import { CartSummary } from './components/CartSummary';
 import { ProductList } from './components/ProductList';
+import { ProductDetails } from './pages/ProductDetails';
 
 const CART_DIALOG_ID = 'cart-dialog';
 
@@ -16,6 +17,7 @@ export const App = () => {
       <main>
         <Routes>
           <Route path="/" element={<ProductList />} />
+          <Route path="/product/:id" element={<ProductDetails />} />
         </Routes>
       </main>
 

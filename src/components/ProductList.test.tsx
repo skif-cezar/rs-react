@@ -1,4 +1,5 @@
 import { render, screen } from '@testing-library/react';
+import { MemoryRouter } from 'react-router';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { useShopStore } from '../store/useShopStore';
 import type { Product } from '../types/types';
@@ -32,16 +33,25 @@ describe('ProductList', () => {
   it('отображает карточки товаров из store', () => {
     useShopStore.getState().setProducts(sampleProducts);
 
-    render(<ProductList />);
+    render(
+      <MemoryRouter>
+        <ProductList />
+      </MemoryRouter>,
+    );
 
-    expect(screen.getByText('Backpack')).toBeInTheDocument();
-    expect(screen.getByText('T-Shirt')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Backpack' })).toHaveAttribute('href', '/product/1');
+
+    expect(screen.getByRole('link', { name: 'T-Shirt' })).toHaveAttribute('href', '/product/2');
   });
 
   it('показывает сообщение, когда каталог пуст', () => {
     useShopStore.getState().setProducts([]);
 
-    render(<ProductList />);
+    render(
+      <MemoryRouter>
+        <ProductList />
+      </MemoryRouter>,
+    );
 
     expect(screen.getByText('Каталог пуст.')).toBeInTheDocument();
   });
