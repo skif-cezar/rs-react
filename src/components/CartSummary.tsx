@@ -2,16 +2,16 @@ import { selectCartCount, selectCartTotal } from '../store/shopSelectors';
 import { useShopStore } from '../store/useShopStore';
 
 interface CartSummaryProps {
-  onOpen: () => void;
+  dialogId: string;
 }
 
-export const CartSummary = ({ onOpen }: CartSummaryProps) => {
+export function CartSummary({ dialogId }: CartSummaryProps) {
   const count = useShopStore(selectCartCount);
   const total = useShopStore(selectCartTotal);
 
   return (
-    <button type="button" aria-haspopup="dialog" onClick={onOpen}>
+    <button type="button" aria-haspopup="dialog" command="show-modal" commandfor={dialogId}>
       Корзина ({count}) — ${total.toFixed(2)}
     </button>
   );
-};
+}

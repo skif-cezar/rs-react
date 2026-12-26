@@ -1,8 +1,10 @@
-import { fireEvent, render, screen } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { render, screen } from '@testing-library/react';
+import { beforeEach, describe, expect, it } from 'vitest';
 import { useShopStore } from '../store/useShopStore';
 import type { Product } from '../types/types';
 import { CartSummary } from './CartSummary';
+
+const DIALOG_ID = 'cart-dialog';
 
 const sampleProducts: Product[] = [
   {
@@ -30,7 +32,7 @@ beforeEach(() => {
 
 describe('CartSummary', () => {
   it('показывает 0 и $0.00 для пустой корзины', () => {
-    render(<CartSummary onOpen={vi.fn()} />);
+    render(<CartSummary dialogId={DIALOG_ID} />);
 
     const button = screen.getByRole('button', { name: /корзина/iu });
     expect(button).toHaveTextContent('0');
@@ -45,19 +47,18 @@ describe('CartSummary', () => {
     addProduct(2);
     addProduct(2);
 
-    render(<CartSummary onOpen={vi.fn()} />);
+    render(<CartSummary dialogId={DIALOG_ID} />);
 
     const button = screen.getByRole('button', { name: /корзина/iu });
     expect(button).toHaveTextContent('3');
     expect(button).toHaveTextContent('$151.00');
   });
 
-  it('вызывает onOpen при нажатии на кнопку', () => {
-    const onOpen = vi.fn();
-    render(<CartSummary onOpen={onOpen} />);
+  it('содержит декларативные атрибуты для открытия диалога корзины', () => {
+    render(<CartSummary dialogId={DIALOG_ID} />);
 
-    fireEvent.click(screen.getByRole('button', { name: /корзина/iu }));
-
-    expect(onOpen).toHaveBeenCalledTimes(1);
+    const button = screen.getByRole('button', { name: /корзина/iu });
+    expect(button).toHaveAttribute('command', 'show-modal');
+    expect(button).toHaveAttribute('commandfor', DIALOG_ID);
   });
 });
