@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { persist } from 'zustand/middleware';
 import type { CartMap, Product } from '../types/types';
 
 interface ShopStore {
@@ -44,21 +45,29 @@ const updateCartQuantity = (cart: CartMap, productId: Product['id'], quantity: n
   };
 };
 
-export const useShopStore = create<ShopStore>()((set) => ({
-  products: {},
-  cart: {},
+export const useShopStore = create<ShopStore>()(
+  persist(
+    (set) => ({
+      products: {},
+      cart: {},
 
-  addProduct: (productId) => set((state) => ({ cart: addToCart(state.cart, productId) })),
+      addProduct: (productId) => set((state) => ({ cart: addToCart(state.cart, productId) })),
 
-  removeProduct: (productId) =>
-    set((state) => {
-      const nextCart = removeFromCart(state.cart, productId);
-      return nextCart === state.cart ? state : { cart: nextCart };
+      removeProduct: (productId) =>
+        set((state) => {
+          const nextCart = removeFromCart(state.cart, productId);
+          return nextCart === state.cart ? state : { cart: nextCart };
+        }),
+
+      setQuantity: (productId, quantity) =>
+        set((state) => {
+          const nextCart = updateCartQuantity(state.cart, productId, quantity);
+          return nextCart === state.cart ? state : { cart: nextCart };
+        }),
     }),
-
-  setQuantity: (productId, quantity) =>
-    set((state) => {
-      const nextCart = updateCartQuantity(state.cart, productId, quantity);
-      return nextCart === state.cart ? state : { cart: nextCart };
-    }),
-}));
+    {
+      name: 'shop-cart',
+      partialize: (state) => ({ cart: state.cart }),
+    },
+  ),
+);

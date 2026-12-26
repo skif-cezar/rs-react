@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { useShopStore } from './useShopStore';
 
 beforeEach(() => {
+  localStorage.clear();
   useShopStore.setState(useShopStore.getInitialState(), true);
 });
 
@@ -54,7 +55,7 @@ describe('useShopStore — removeProduct', () => {
   });
 });
 
-describe('useShopStore — setQuantity', () => {
+describe('useShopStore — setQuantity (обновление и удаление)', () => {
   it('обновляет количество существующего товара', () => {
     const { addProduct, setQuantity } = useShopStore.getState();
 
@@ -73,6 +74,17 @@ describe('useShopStore — setQuantity', () => {
     expect(useShopStore.getState().cart).toEqual({});
   });
 
+  it('удаляет товар при установке отрицательного целого количества', () => {
+    const { addProduct, setQuantity } = useShopStore.getState();
+
+    addProduct(1);
+    setQuantity(1, -1);
+
+    expect(useShopStore.getState().cart).toEqual({});
+  });
+});
+
+describe('useShopStore — setQuantity (граничные случаи)', () => {
   it('игнорирует изменение количества отсутствующей позиции', () => {
     const { setQuantity } = useShopStore.getState();
     const prevCart = useShopStore.getState().cart;
