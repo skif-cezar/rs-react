@@ -1,5 +1,25 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { useShopStore } from './useShopStore';
+import type { Product } from '../types/types';
+
+const sampleProducts: Product[] = [
+  {
+    id: 1,
+    title: 'Backpack',
+    price: 100,
+    image: 'https://example.com/1.png',
+    description: 'Daily backpack',
+    category: 'bags',
+  },
+  {
+    id: 2,
+    title: 'T-Shirt',
+    price: 25,
+    image: 'https://example.com/2.png',
+    description: 'Cotton shirt',
+    category: 'clothing',
+  },
+];
 
 beforeEach(() => {
   localStorage.clear();
@@ -108,6 +128,35 @@ describe('useShopStore — setQuantity (граничные случаи)', () =>
     setQuantity(1, Number.NEGATIVE_INFINITY);
 
     expect(useShopStore.getState().cart).toBe(prevCart);
+    expect(useShopStore.getState().cart).toEqual({ 1: 1 });
+  });
+});
+
+describe('useShopStore — setProducts', () => {
+  it('нормализует массив товаров в словарь по id', () => {
+    useShopStore.getState().setProducts(sampleProducts);
+
+    expect(useShopStore.getState().products).toEqual({
+      1: sampleProducts[0],
+      2: sampleProducts[1],
+    });
+  });
+
+  it('очищает каталог при передаче пустого массива', () => {
+    const { setProducts } = useShopStore.getState();
+
+    setProducts(sampleProducts);
+    setProducts([]);
+
+    expect(useShopStore.getState().products).toEqual({});
+  });
+
+  it('сохраняет корзину при обновлении каталога', () => {
+    const { addProduct, setProducts } = useShopStore.getState();
+
+    addProduct(1);
+    setProducts(sampleProducts);
+
     expect(useShopStore.getState().cart).toEqual({ 1: 1 });
   });
 });

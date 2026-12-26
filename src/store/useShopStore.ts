@@ -5,10 +5,21 @@ import type { CartMap, Product } from '../types/types';
 interface ShopStore {
   products: Record<Product['id'], Product>;
   cart: CartMap;
+  setProducts: (products: Product[]) => void;
   addProduct: (productId: Product['id']) => void;
   removeProduct: (productId: Product['id']) => void;
   setQuantity: (productId: Product['id'], quantity: number) => void;
 }
+
+const normalizeProducts = (products: Product[]): Record<Product['id'], Product> => {
+  const normalized: Record<Product['id'], Product> = {};
+
+  for (const product of products) {
+    normalized[product.id] = product;
+  }
+
+  return normalized;
+};
 
 const addToCart = (cart: CartMap, productId: Product['id']): CartMap => {
   const currentQuantity = cart[productId];
@@ -50,6 +61,8 @@ export const useShopStore = create<ShopStore>()(
     (set) => ({
       products: {},
       cart: {},
+
+      setProducts: (products) => set({ products: normalizeProducts(products) }),
 
       addProduct: (productId) => set((state) => ({ cart: addToCart(state.cart, productId) })),
 
