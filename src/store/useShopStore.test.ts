@@ -1,11 +1,11 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { useShopStore } from './useShopStore';
 
-describe('useShopStore — addProduct', () => {
-  beforeEach(() => {
-    useShopStore.setState(useShopStore.getInitialState(), true);
-  });
+beforeEach(() => {
+  useShopStore.setState(useShopStore.getInitialState(), true);
+});
 
+describe('useShopStore — addProduct', () => {
   it('добавляет первый товар с количеством 1', () => {
     useShopStore.getState().addProduct(1);
 
@@ -28,5 +28,74 @@ describe('useShopStore — addProduct', () => {
     addProduct(2);
 
     expect(useShopStore.getState().cart).toEqual({ 1: 1, 2: 1 });
+  });
+});
+
+describe('useShopStore — removeProduct', () => {
+  it('удаляет существующий товар из корзины', () => {
+    const { addProduct, removeProduct } = useShopStore.getState();
+
+    addProduct(1);
+    addProduct(2);
+    removeProduct(1);
+
+    expect(useShopStore.getState().cart).toEqual({ 2: 1 });
+  });
+
+  it('оставляет корзину без изменений при удалении отсутствующего товара', () => {
+    const { addProduct, removeProduct } = useShopStore.getState();
+
+    addProduct(1);
+    const prevCart = useShopStore.getState().cart;
+    removeProduct(999);
+
+    expect(useShopStore.getState().cart).toBe(prevCart);
+    expect(useShopStore.getState().cart).toEqual({ 1: 1 });
+  });
+});
+
+describe('useShopStore — setQuantity', () => {
+  it('обновляет количество существующего товара', () => {
+    const { addProduct, setQuantity } = useShopStore.getState();
+
+    addProduct(1);
+    setQuantity(1, 5);
+
+    expect(useShopStore.getState().cart).toEqual({ 1: 5 });
+  });
+
+  it('удаляет товар при установке количества 0', () => {
+    const { addProduct, setQuantity } = useShopStore.getState();
+
+    addProduct(1);
+    setQuantity(1, 0);
+
+    expect(useShopStore.getState().cart).toEqual({});
+  });
+
+  it('игнорирует изменение количества отсутствующей позиции', () => {
+    const { setQuantity } = useShopStore.getState();
+    const prevCart = useShopStore.getState().cart;
+
+    setQuantity(5, 3);
+
+    expect(useShopStore.getState().cart).toBe(prevCart);
+    expect(useShopStore.getState().cart).toEqual({});
+  });
+
+  it('игнорирует дробное количество, NaN и Infinity', () => {
+    const { addProduct, setQuantity } = useShopStore.getState();
+
+    addProduct(1);
+    const prevCart = useShopStore.getState().cart;
+
+    setQuantity(1, 1.5);
+    setQuantity(1, -1.5);
+    setQuantity(1, Number.NaN);
+    setQuantity(1, Number.POSITIVE_INFINITY);
+    setQuantity(1, Number.NEGATIVE_INFINITY);
+
+    expect(useShopStore.getState().cart).toBe(prevCart);
+    expect(useShopStore.getState().cart).toEqual({ 1: 1 });
   });
 });
