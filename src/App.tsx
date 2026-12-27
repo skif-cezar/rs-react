@@ -1,20 +1,31 @@
-/**
- * Placeholder starting point.
- *
- * This is a coaching starter, not a finished app. Do NOT ask the AI to build the
- * whole Mini-shop here — read docs/TASK.md, plan the approach with your assistant, and
- * build it in small, understood steps. Replace this component as you go, and
- * record each decision in CHANGELOG.md.
- */
-export function App() {
+import { Route, Routes } from 'react-router';
+import { CartPanel } from './components/CartPanel';
+import { CartSummary } from './components/CartSummary';
+import { ProductList } from './components/ProductList';
+import { ProductDetails } from './pages/ProductDetails';
+import { ThemeToggle } from './components/ThemeToggle';
+
+const CART_DIALOG_ID = 'cart-dialog';
+
+export const App = () => {
   return (
-    <main>
-      <h1>Mini-shop — start here</h1>
-      <p>
-        Open <code>docs/TASK.md</code> for the requirements, then work through them with your AI
-        assistant as a coach (see <code>AGENTS.md</code>). Log every decision in{' '}
-        <code>CHANGELOG.md</code>.
-      </p>
-    </main>
+    <>
+      <header className="header">
+        <h1 className="logo">Mini-shop</h1>
+        <div className="header__actions">
+          <ThemeToggle />
+          <CartSummary dialogId={CART_DIALOG_ID} />
+        </div>
+      </header>
+
+      <main className="container">
+        <Routes>
+          <Route path="/" element={<ProductList />} />
+          <Route path="/product/:id" element={<ProductDetails />} />
+        </Routes>
+      </main>
+
+      <CartPanel dialogId={CART_DIALOG_ID} />
+    </>
   );
-}
+};
