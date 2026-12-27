@@ -1,7 +1,8 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App';
+import { ThemeProvider } from './context/ThemeContext';
 import { useShopStore } from './store/useShopStore';
 import type { Product } from './types/types';
 
@@ -15,9 +16,29 @@ const mockProduct: Product = {
 };
 
 beforeEach(() => {
+  // Mock системной темы для jsdom
+  Object.defineProperty(window, 'matchMedia', {
+    writable: true,
+    value: vi.fn().mockImplementation((query: string) => ({
+      matches: false,
+      media: query,
+      onchange: null,
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      dispatchEvent: vi.fn(),
+    })),
+  });
+
+  // Сбрасываем состояние Zustand
   useShopStore.setState(useShopStore.getInitialState(), true);
   useShopStore.persist.clearStorage();
 
+  // Очищаем localStorage
+  localStorage.clear();
+
+  // Добавляем тестовый товар
   useShopStore.getState().setProducts([mockProduct]);
 });
 
@@ -25,7 +46,9 @@ describe('App', () => {
   it('отображает заголовок приложения', () => {
     render(
       <MemoryRouter>
-        <App />
+        <ThemeProvider>
+          <App />
+        </ThemeProvider>
       </MemoryRouter>,
     );
 
@@ -35,7 +58,9 @@ describe('App', () => {
   it('сохраняет количество и сумму корзины при переходе на страницу товара', () => {
     render(
       <MemoryRouter initialEntries={['/']}>
-        <App />
+        <ThemeProvider>
+          <App />
+        </ThemeProvider>
       </MemoryRouter>,
     );
 
@@ -55,10 +80,12 @@ describe('App', () => {
     // Проверяем, что открылась страница товара
     expect(screen.getByRole('heading', { name: 'Backpack' })).toBeInTheDocument();
 
-    // Проверяем, что корзина сохранила количество
-    expect(screen.getByRole('button', { name: /Корзина \(1\)/iu })).toHaveTextContent('1');
+    // Проверяем количество и стоимость корзины
+    const updatedCartButton = screen.getByRole('button', {
+      name: /Корзина \(1\)/iu,
+    });
 
-    // Проверяем, что корзина сохранила стоимость
-    expect(screen.getByRole('button', { name: /Корзина \(1\)/iu })).toHaveTextContent('$109.95');
+    expect(updatedCartButton).toHaveTextContent('1');
+    expect(updatedCartButton).toHaveTextContent('$109.95');
   });
 });

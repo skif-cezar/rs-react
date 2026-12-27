@@ -12,14 +12,17 @@
 - Integrity is checked by scripts/verify-harness.mjs (pre-commit, pre-push, CI).
 - ===================== /AI-COACH-RULES =====================
  */
+import './styles/global.css';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter } from 'react-router';
 import { App } from './App.tsx';
+import { ThemeProvider } from './context/ThemeContext.tsx';
 import { products } from './data/products.ts';
 import { useShopStore } from './store/useShopStore.ts';
 
 const rootElement = document.querySelector('#root');
+
 if (!rootElement) {
   throw new Error('Root element #root was not found in index.html');
 }
@@ -29,7 +32,9 @@ useShopStore.getState().setProducts(products);
 createRoot(rootElement).render(
   <StrictMode>
     <BrowserRouter>
-      <App />
+      <ThemeProvider>
+        <App />
+      </ThemeProvider>
     </BrowserRouter>
   </StrictMode>,
 );
