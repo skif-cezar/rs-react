@@ -12,17 +12,25 @@ export function CartPanel({ dialogId }: CartPanelProps) {
   const total = useShopStore(selectCartTotal);
 
   return (
-    <dialog id={dialogId} aria-labelledby={titleId}>
-      <header>
+    <dialog className="cart" id={dialogId} aria-labelledby={titleId}>
+      <header className="cart__header">
         <h2 id={titleId}>Корзина</h2>
-        <button type="button" command="close" commandfor={dialogId} aria-label="Закрыть корзину">
+        <button
+          type="button"
+          className="button button--small button--ghost"
+          command="close"
+          commandfor={dialogId}
+          aria-label="Закрыть корзину"
+        >
           Закрыть
         </button>
       </header>
 
-      <CartContents />
+      <div className="cart__body">
+        <CartContents />
+      </div>
 
-      <footer>
+      <footer className="cart__footer">
         <p>Итого: ${total.toFixed(2)}</p>
       </footer>
     </dialog>

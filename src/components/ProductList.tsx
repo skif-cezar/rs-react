@@ -10,7 +10,7 @@ export const ProductList = () => {
   }
 
   return (
-    <section aria-label="Каталог товаров">
+    <section className="grid" aria-label="Каталог товаров">
       {productList.map((product) => (
         <ProductCard key={product.id} product={product} />
       ))}

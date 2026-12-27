@@ -10,13 +10,15 @@ const CART_DIALOG_ID = 'cart-dialog';
 export const App = () => {
   return (
     <>
-      <header>
-        <h1>Mini-shop</h1>
-        <ThemeToggle />
-        <CartSummary dialogId={CART_DIALOG_ID} />
+      <header className="header">
+        <h1 className="logo">Mini-shop</h1>
+        <div className="header__actions">
+          <ThemeToggle />
+          <CartSummary dialogId={CART_DIALOG_ID} />
+        </div>
       </header>
 
-      <main>
+      <main className="container">
         <Routes>
           <Route path="/" element={<ProductList />} />
           <Route path="/product/:id" element={<ProductDetails />} />

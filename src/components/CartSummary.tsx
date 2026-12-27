@@ -10,7 +10,13 @@ export function CartSummary({ dialogId }: CartSummaryProps) {
   const total = useShopStore(selectCartTotal);
 
   return (
-    <button type="button" aria-haspopup="dialog" command="show-modal" commandfor={dialogId}>
+    <button
+      type="button"
+      className="button"
+      aria-haspopup="dialog"
+      command="show-modal"
+      commandfor={dialogId}
+    >
       Корзина ({count}) — ${total.toFixed(2)}
     </button>
   );

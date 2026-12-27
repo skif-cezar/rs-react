@@ -1,5 +1,12 @@
-import { useParams } from 'react-router';
+import { Link, useParams } from 'react-router';
+import { ProductImage } from '../components/ProductImage';
 import { useShopStore } from '../store/useShopStore';
+
+const BackLink = () => (
+  <Link className="button button--ghost back-link" to="/">
+    ← Назад в каталог
+  </Link>
+);
 
 export const ProductDetails = () => {
   const { id } = useParams();
@@ -13,24 +20,34 @@ export const ProductDetails = () => {
   const addProduct = useShopStore((state) => state.addProduct);
 
   if (!product) {
-    return <p>Товар не найден.</p>;
+    return (
+      <>
+        <BackLink />
+        <p>Товар не найден.</p>
+      </>
+    );
   }
 
   return (
-    <article>
-      <h2>{product.title}</h2>
+    <>
+      <BackLink />
+      <article className="product">
+        <ProductImage key={product.image} src={product.image} alt={product.title} size={320} />
 
-      <img src={product.image} alt={product.title} width={320} height={320} />
+        <div className="product__info">
+          <h2>{product.title}</h2>
 
-      <p>${product.price.toFixed(2)}</p>
+          <p>${product.price.toFixed(2)}</p>
 
-      <p>{product.description}</p>
+          <p>{product.description}</p>
 
-      <p>Категория: {product.category}</p>
+          <p>Категория: {product.category}</p>
 
-      <button type="button" onClick={() => addProduct(product.id)}>
-        Добавить в корзину
-      </button>
-    </article>
+          <button type="button" className="button" onClick={() => addProduct(product.id)}>
+            Добавить в корзину
+          </button>
+        </div>
+      </article>
+    </>
   );
 };

@@ -11,33 +11,41 @@ export function CartItem({ product, quantity }: CartItemProps) {
   const removeProduct = useShopStore((state) => state.removeProduct);
 
   return (
-    <li>
+    <li className="cart-item">
       <div>
         <h4>{product.title}</h4>
         <p>${product.price.toFixed(2)}</p>
       </div>
 
-      <div>
+      <div className="cart-item__controls">
+        <div className="cart-item__qty">
+          <button
+            type="button"
+            className="button button--small"
+            aria-label={`Уменьшить количество ${product.title}`}
+            onClick={() => setQuantity(product.id, quantity - 1)}
+          >
+            −
+          </button>
+          <span aria-label={`Количество ${product.title}`}>{quantity}</span>
+          <button
+            type="button"
+            className="button button--small"
+            aria-label={`Увеличить количество ${product.title}`}
+            onClick={() => setQuantity(product.id, quantity + 1)}
+          >
+            +
+          </button>
+        </div>
+
         <button
           type="button"
-          aria-label={`Уменьшить количество ${product.title}`}
-          onClick={() => setQuantity(product.id, quantity - 1)}
+          className="button button--small button--ghost"
+          onClick={() => removeProduct(product.id)}
         >
-          −
-        </button>
-        <span aria-label={`Количество ${product.title}`}>{quantity}</span>
-        <button
-          type="button"
-          aria-label={`Увеличить количество ${product.title}`}
-          onClick={() => setQuantity(product.id, quantity + 1)}
-        >
-          +
+          Удалить
         </button>
       </div>
-
-      <button type="button" onClick={() => removeProduct(product.id)}>
-        Удалить
-      </button>
     </li>
   );
 }
