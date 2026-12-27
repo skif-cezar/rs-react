@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import { App } from './App';
 import { ThemeProvider } from './context/ThemeContext';
 import { useShopStore } from './store/useShopStore';
@@ -16,21 +16,6 @@ const mockProduct: Product = {
 };
 
 beforeEach(() => {
-  // Mock системной темы для jsdom
-  Object.defineProperty(window, 'matchMedia', {
-    writable: true,
-    value: vi.fn().mockImplementation((query: string) => ({
-      matches: false,
-      media: query,
-      onchange: null,
-      addListener: vi.fn(),
-      removeListener: vi.fn(),
-      addEventListener: vi.fn(),
-      removeEventListener: vi.fn(),
-      dispatchEvent: vi.fn(),
-    })),
-  });
-
   // Сбрасываем состояние Zustand
   useShopStore.setState(useShopStore.getInitialState(), true);
   useShopStore.persist.clearStorage();
